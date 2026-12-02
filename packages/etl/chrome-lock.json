@@ -8,13 +8,13 @@
   "package": {
     "name": "google-chrome-stable",
     "architecture": "amd64",
-    "version": "158.0.8127.88-1",
-    "product_version": "158.0.8127.88",
-    "filename": "pool/main/g/google-chrome-stable/google-chrome-stable_158.0.8127.88-1_amd64.deb",
-    "sha256": "a656b2db00a8cb7f13a1d754f6aad91f84014906452c6dfb7f3ead93035da03b"
+    "version": "158.0.8127.107-1",
+    "product_version": "158.0.8127.107",
+    "filename": "pool/main/g/google-chrome-stable/google-chrome-stable_158.0.8127.107-1_amd64.deb",
+    "sha256": "fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e9229d6c78"
   },
   "executable": {
     "path": "/opt/google/chrome/chrome",
-    "sha256": "4d7a44aee38b1a1aa1f8d52b13b76208c6230098dc9a29b47a65d3f3a9c42998"
+    "sha256": "bc039eee5ef2b9e0314c9c3b04732d3aa8aef033869601542dceb96af71c87f5"
   }
 }
