@@ -43,8 +43,10 @@ The API requires OpenTelemetry API 1.45.2 or newer for
 [CVE-2026-126360](https://github.com/open-telemetry/opentelemetry-python/security/advisories/GHSA-mf5v-w3w3-f6cg).
 Its production dependency audit remains strict.
 
-Every dependency in a group must qualify. The pinned official metadata action
-verifies the Dependabot author and commit signatures. The repository policy
+Every dependency in a group must qualify. The policy runs from trusted main when a PR's configuration check finishes. It
+reads the original commit and its verified Dependabot signature from GitHub,
+then parses the signed dependency records. Additional commits require manual
+review. The repository policy
 then requires the expected repository and head commit, a complete file inventory,
 and modified files limited to the ecosystem's manifests, lockfiles, Dockerfiles,
 or workflow files. Missing metadata, a major or unclassified change, a maintainer

@@ -17,6 +17,25 @@ updater = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(updater)
 
 
+def test_transient_snapshot_failure_retries_the_same_url(monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    url = "https://snapshot.ubuntu.com/example"
+    calls = []
+
+    def fetch(request, *, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            raise HTTPError(request, 503, "unavailable", {}, None)
+        return BytesIO(b"package index")
+
+    monkeypatch.setattr(updater, "urlopen", fetch)
+    monkeypatch.setattr(updater.time, "sleep", lambda _: None)
+    assert updater.download(url, 32) == b"package index"
+    assert calls == [url, url]
+
+
 def test_index_bytes_and_size_must_match_signed_release():
     data = b"authenticated index"
     path = "main/binary-amd64/Packages.xz"

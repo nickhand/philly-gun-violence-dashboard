@@ -644,6 +644,53 @@ def test_scan_gate_requires_fresh_push_bound_scan(
         verify_remote_scan(_target(), runner=runner, expected_image_id=IMAGE_ID, clock=lambda: NOW)
 
 
+def test_retry_rescans_the_exact_immutable_digest_and_waits_for_fresh_findings() -> None:
+    old = "2026-08-14T14:00:00Z"
+    runner = StubRunner(
+        (0, _digest_payload(pushed_at=old)),
+        (0, _manifest_payload()),
+        (0, _scan_payload(completed_at=old)),
+        (0, "{}"),
+        (0, _scan_payload(completed_at=old)),
+        (0, _scan_payload()),
+    )
+    result = verify_remote_scan(
+        _target(),
+        expected_image_id=IMAGE_ID,
+        existing_digest=DIGEST,
+        runner=runner,
+        sleeper=lambda _: None,
+        max_attempts=3,
+        clock=lambda: NOW,
+    )
+    assert result == DIGEST
+    requests = [call for call in runner.calls if "start-image-scan" in call]
+    assert requests == [
+        _target().aws_command(
+            "ecr",
+            "start-image-scan",
+            "--registry-id",
+            ACCOUNT_ID,
+            "--repository-name",
+            "ujs-scraper",
+            "--image-id",
+            f"imageDigest={DIGEST}",
+        )
+    ]
+
+
+def test_retry_rejects_a_changed_digest_before_requesting_a_scan() -> None:
+    runner = StubRunner((0, _digest_payload()))
+    with pytest.raises(ReleaseIntegrityError, match="locally rescanned digest"):
+        verify_remote_scan(
+            _target(),
+            expected_image_id=IMAGE_ID,
+            existing_digest=IMAGE_ID,
+            runner=runner,
+            clock=lambda: NOW,
+        )
+
+
 @pytest.mark.parametrize(
     ("field", "message"),
     [

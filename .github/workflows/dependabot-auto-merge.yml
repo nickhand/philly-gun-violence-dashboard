@@ -1,18 +1,18 @@
 name: Dependabot merge policy
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: [Repository configuration quality]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pull_request_number:
-        description: Owner-managed PR needing its policy status (used by Chrome updater)
+        description: Open PR targeting main to evaluate
         required: true
         type: number
 
 concurrency:
-  group: dependency-policy-${{ github.event.pull_request.number || inputs.pull_request_number }}
+  group: dependency-policy-${{ github.event.workflow_run.pull_requests[0].number || inputs.pull_request_number || github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -21,6 +21,9 @@ permissions:
 jobs:
   policy:
     name: Enforce dependency merge policy
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -29,30 +32,21 @@ jobs:
       statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pull_request_number }}
-      EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ inputs.pull_request_number }}
+      EXPECTED_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
     steps:
-      # Only trusted base code runs with write permissions. Never use the PR head,
-      # install its dependencies, download its artifacts, or restore its caches.
+      # Only trusted main code runs here. Read PR metadata through the GitHub API.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Old PRs can retain a base.sha from before this policy existed.
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - name: Mark this exact head pending
+      - name: Mark the current PR head pending
         id: begin
         run: python3 .github/ci/dependabot_policy.py begin
-      - name: Verify Dependabot commits and metadata
-        if: steps.begin.outputs.dependabot == 'true'
-        id: metadata
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-        with:
-          github-token: ${{ github.token }}
-          skip-verification: false
-          skip-commit-verification: false
       - name: Enforce policy and request native auto-merge
-        if: ${{ !cancelled() && steps.begin.outcome == 'success' }}
+        if: steps.begin.outputs.number != ''
         env:
-          METADATA_OUTCOME: ${{ steps.metadata.outcome }}
-          DEPENDENCIES_JSON: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          PR_NUMBER: ${{ steps.begin.outputs.number }}
         run: python3 .github/ci/dependabot_policy.py finish

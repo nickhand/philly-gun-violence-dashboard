@@ -139,13 +139,19 @@ class DependabotPolicyTests(unittest.TestCase):
                 "PR_NUMBER": "38",
                 "RUNNER_TEMP": temp,
                 "GITHUB_STEP_SUMMARY": str(root / "summary"),
-                "DEPENDENCIES_JSON": json.dumps(metadata),
-                "METADATA_OUTCOME": outcome,
             }
             with (
                 patch.dict(os.environ, environment),
                 patch("sys.argv", ["policy", "finish"]),
                 patch.object(policy, "api", side_effect=[current, FILES]),
+                patch.object(
+                    policy,
+                    "signed_dependencies",
+                    return_value=metadata,
+                    side_effect=ValueError("missing metadata")
+                    if outcome != "success" or not metadata
+                    else None,
+                ),
                 patch.object(
                     policy, "status", side_effect=lambda *args: effects.append(("status", args))
                 ),
@@ -212,17 +218,59 @@ class DependabotPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_finish(current, [dependency()])
 
+    def test_workflow_run_requires_exact_open_pr_and_filters_stale_and_fork_heads(self):
+        pr = pull_request() | {"number": 157}
+        pr["head"]["ref"] = "dependabot/uv/batch"
+        matches = [
+            pr,
+            pr | {"number": 2, "state": "closed"},
+            pr | {"head": pr["head"] | {"sha": "b" * 40}},
+            pr | {"head": pr["head"] | {"repo": {"full_name": "fork/project"}}},
+        ]
+        with patch.object(policy, "api", return_value=matches):
+            self.assertEqual(
+                policy.triggered_pr(REPOSITORY, HEAD, REPOSITORY, "dependabot/uv/batch"), 157
+            )
+            self.assertIsNone(policy.triggered_pr(REPOSITORY, HEAD, REPOSITORY, "other"))
+
+    def test_only_original_signed_bot_head_can_enable_automatic_merging(self):
+        pr = pull_request() | {"number": 157}
+        pr["head"]["ref"] = "dependabot/uv/batch"
+        commit = {
+            "sha": HEAD,
+            "author": {"login": "dependabot[bot]"},
+            "commit": {
+                "verification": {"verified": True},
+                "message": "Bump pytest\n\n---\nupdated-dependencies:\n- dependency-name: pytest\n"
+                "  update-type: version-update:semver-patch\n...\n",
+            },
+        }
+        with patch.object(policy, "api", return_value=[commit]):
+            self.assertTrue(
+                self.decide(pr, dependencies=policy.signed_dependencies(REPOSITORY, pr)).eligible
+            )
+            commit["sha"] = "b" * 40
+            self.assertFalse(
+                self.decide(pr, dependencies=policy.signed_dependencies(REPOSITORY, pr)).eligible
+            )
+            commit["commit"]["verification"]["verified"] = False
+            with self.assertRaisesRegex(ValueError, "unsigned"):
+                policy.signed_dependencies(REPOSITORY, pr)
+            commit["author"] = None
+            with self.assertRaisesRegex(ValueError, "not from Dependabot"):
+                policy.signed_dependencies(REPOSITORY, pr)
+
     def test_privileged_workflow_executes_only_base_code_with_no_pr_artifacts(self) -> None:
         source = (Path(__file__).parents[1] / "workflows/dependabot-auto-merge.yml").read_text()
-        self.assertIn("pull_request_target:", source)
+        self.assertIn("workflow_run:", source)
+        self.assertNotIn("pull_request_target:", source)
+        self.assertIn("github.event.workflow_run.event == 'pull_request'", source)
         self.assertIn(
             "ref: ${{ github.event.repository.default_branch }}",
             source,
         )
         self.assertNotIn("github.event.pull_request.base.sha", source)
         self.assertIn("persist-credentials: false", source)
-        self.assertIn("skip-verification: false", source)
-        self.assertIn("skip-commit-verification: false", source)
         for unsafe in (
             "ref: ${{ github.event.pull_request.head",
             "actions/cache",
