@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "snapshot": "20261115T000000Z",
+  "snapshot": "20261204T000000Z",
   "packages": {
     "apt": {
       "version": "3.2.1ubuntu0.1",
@@ -8,9 +8,9 @@
       "sha256": "0de729b8fe0e1c67c04e8e8d5bd6e0420dbd47f75b93f0b71c8e740edc2d5ffc"
     },
     "ca-certificates": {
-      "version": "20260816ubuntu0.26.04.2",
-      "filename": "pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.2_all.deb",
-      "sha256": "a7e3bf769aec16ba21ca39cba180d6d311dafcbae68346a05f137c5cc26c9ca6"
+      "version": "20261130ubuntu0.26.04.1",
+      "filename": "pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
+      "sha256": "58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a"
     },
     "libaom3": {
       "version": "3.13.1-2ubuntu0.1",
@@ -83,14 +83,14 @@
       "sha256": "495363a728a03c9a9eee73439ec15a6ea78d6ec544a696c2e97dc5f3559547ae"
     },
     "openssl": {
-      "version": "3.5.5-1ubuntu3.7",
-      "filename": "pool/main/o/openssl/openssl_3.5.5-1ubuntu3.7_amd64.deb",
-      "sha256": "6965aafe69e0a49ef34d2e26f8e83d09d1c6037b7e9ee37f19b292a3c6851621"
+      "version": "3.5.5-1ubuntu3.8",
+      "filename": "pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
+      "sha256": "293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd"
     },
     "perl-base": {
-      "version": "5.40.1-7ubuntu0.4",
-      "filename": "pool/main/p/perl/perl-base_5.40.1-7ubuntu0.4_amd64.deb",
-      "sha256": "59392eb03fbf15419340c736e2eb4cfd345e03491810711495fccc03264b1f0b"
+      "version": "5.40.1-7ubuntu0.5",
+      "filename": "pool/main/p/perl/perl-base_5.40.1-7ubuntu0.5_amd64.deb",
+      "sha256": "d369c73b0e959da9c666ed4da00e4f379cc66ce89e63723439ef5b0dfbe06aa8"
     },
     "xz-utils": {
       "version": "5.8.3-1ubuntu0.1",
@@ -105,12 +105,12 @@
   },
   "bootstrap": {
     "openssl": {
-      "url": "https://launchpadlibrarian.net/878823491/openssl_3.5.5-1ubuntu3.7_amd64.deb",
-      "sha256": "6965aafe69e0a49ef34d2e26f8e83d09d1c6037b7e9ee37f19b292a3c6851621"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
+      "sha256": "293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd"
     },
     "ca-certificates": {
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261115T000000Z/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.2_all.deb",
-      "sha256": "a7e3bf769aec16ba21ca39cba180d6d311dafcbae68346a05f137c5cc26c9ca6"
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
+      "sha256": "58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a"
     }
   }
 }
