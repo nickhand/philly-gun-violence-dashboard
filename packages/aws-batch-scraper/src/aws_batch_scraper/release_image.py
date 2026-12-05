@@ -1969,6 +1969,7 @@ def _resolve_remote_digest(
     runner: CommandRunner,
     expected_image_id: str,
     now: datetime,
+    existing_digest: str | None,
 ) -> tuple[str, datetime]:
     payload = _json_output(
         runner,
@@ -2000,12 +2001,13 @@ def _resolve_remote_digest(
         raise ReleaseIntegrityError("ECR returned an invalid image digest")
     if not isinstance(tags, list) or target.tag not in tags:
         raise ReleaseIntegrityError("Resolved ECR image no longer carries the requested tag")
-    pushed_at = _require_fresh_timestamp(
-        detail.get("imagePushedAt"),
-        label="ECR image push",
-        now=now,
-        max_age=REMOTE_SCAN_MAX_AGE,
-    )
+    if existing_digest is not None and digest != existing_digest:
+        raise ReleaseIntegrityError("ECR tag no longer matches the locally rescanned digest")
+    pushed_at = _aware_timestamp(detail.get("imagePushedAt"), label="ECR image push")
+    if pushed_at > now + LOCAL_SCAN_CLOCK_SKEW:
+        raise ReleaseIntegrityError("ECR image push timestamp was in the future")
+    if existing_digest is None and now - pushed_at > REMOTE_SCAN_MAX_AGE:
+        raise ReleaseIntegrityError("ECR image push timestamp was stale")
     _require_remote_config_identity(
         target,
         digest,
@@ -2355,6 +2357,7 @@ def verify_remote_scan(
     target: ReleaseTarget,
     *,
     expected_image_id: str,
+    existing_digest: str | None = None,
     runner: CommandRunner = _default_runner,
     sleeper: Sleeper = time.sleep,
     max_attempts: int = SCAN_MAX_ATTEMPTS,
@@ -2380,20 +2383,43 @@ def verify_remote_scan(
         runner=runner,
         expected_image_id=expected_image_id,
         now=started_at,
+        existing_digest=existing_digest,
     )
+    refresh_requested = False
     last_status = "SCAN_NOT_FOUND"
     for attempt in range(1, max_attempts + 1):
         payload = _scan_findings_payload(target, digest, runner=runner)
         if payload is not None:
             last_status = _validated_scan_status(payload, target, digest)
             if last_status in _SCAN_SUCCESS_STATUSES:
-                _require_clean_scan_findings(
-                    payload,
-                    now=_clock_time(clock),
-                    pushed_at=pushed_at,
+                now = _clock_time(clock)
+                findings = payload.get("imageScanFindings")
+                if not isinstance(findings, dict):
+                    raise ReleaseIntegrityError("ECR image scan omitted its findings")
+                completed = _aware_timestamp(
+                    findings.get("imageScanCompletedAt"), label="ECR image scan completion"
                 )
-                return digest
-            if last_status not in _SCAN_PENDING_STATUSES:
+                if existing_digest is None or now - completed <= REMOTE_SCAN_MAX_AGE:
+                    _require_clean_scan_findings(payload, now=now, pushed_at=pushed_at)
+                    return digest
+                # ECR can briefly return the previous COMPLETE result after a rescan starts.
+                if not refresh_requested:
+                    _checked_output(
+                        runner,
+                        target.aws_command(
+                            "ecr",
+                            "start-image-scan",
+                            "--registry-id",
+                            target.account_id,
+                            "--repository-name",
+                            target.repository,
+                            "--image-id",
+                            f"imageDigest={digest}",
+                        ),
+                        label="Request fresh scan of immutable ECR image",
+                    )
+                    refresh_requested = True
+            elif last_status not in _SCAN_PENDING_STATUSES:
                 raise ReleaseIntegrityError(f"ECR image scan reached terminal status {last_status}")
         if attempt < max_attempts:
             sleeper(poll_interval_seconds)

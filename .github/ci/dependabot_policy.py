@@ -127,6 +127,66 @@ def api(path: str, payload: Mapping[str, Any] | None = None) -> Any:
     return json.loads(result.stdout) if result.stdout.strip() else None
 
 
+def triggered_pr(repository: str, head: str, head_repo: str, branch: str) -> int | None:
+    """A delayed run can only evaluate the still-open PR for its exact head."""
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ValueError("Unexpected workflow run commit")
+    matches = [
+        pr["number"]
+        for pr in api(f"repos/{repository}/commits/{head}/pulls?per_page=100")
+        if pr["state"] == "open"
+        and pr["head"]["sha"] == head
+        and pr["head"]["repo"]
+        and pr["head"]["repo"]["full_name"] == head_repo
+        and pr["head"]["ref"] == branch
+        and pr["base"]["repo"]["full_name"] == repository
+        and pr["base"]["ref"] == "main"
+    ]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous PR for this workflow run")
+    return matches[0] if matches else None
+
+
+def signed_dependencies(repository: str, pr: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Only a verified Dependabot commit can supply automatic-merge metadata."""
+    commits = api(f"repos/{repository}/pulls/{pr['number']}/commits?per_page=1")
+    if not commits or (commits[0].get("author") or {}).get("login") != "dependabot[bot]":
+        raise ValueError("Original commit is not from Dependabot")
+    original = commits[0]["commit"]
+    if original["verification"]["verified"] is not True:
+        raise ValueError("Original Dependabot commit is unsigned")
+    block = re.search(
+        r"^---\n(updated-dependencies:\n.*?)^\.\.\.$", original["message"], re.M | re.S
+    )
+    if block is None:
+        raise ValueError("Signed commit lacks complete dependency metadata")
+    # Psych ships with Ruby on the hosted runner. Parse only the signed YAML
+    # document, without object deserialization, aliases, or dependencies from the PR.
+    contents = subprocess.check_output(
+        ["ruby", "-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.safe_load(STDIN.read))"],
+        input=block[1],
+        text=True,
+    )
+    dependencies = json.loads(contents)["updated-dependencies"]
+    if not isinstance(dependencies, list) or not dependencies:
+        raise ValueError("Signed commit has no dependency records")
+    branch = pr["head"]["ref"].split("/")
+    if len(branch) < 3 or branch[0] != "dependabot":
+        raise ValueError("Unexpected Dependabot branch")
+    changed = commits[0]["sha"] != pr["head"]["sha"] or "Maintainer changes" in (
+        pr.get("body") or ""
+    )
+    return [
+        {
+            "dependencyName": item["dependency-name"],
+            "updateType": item.get("update-type"),
+            "packageEcosystem": branch[1],
+            "maintainerChanges": changed,
+        }
+        for item in dependencies
+    ]
+
+
 def status(repository: str, head: str, state: str, description: str) -> None:
     payload = {"state": state, "context": CONTEXT, "description": description[:140]}
     if run_id := os.environ.get("GITHUB_RUN_ID"):
@@ -150,20 +210,32 @@ def main() -> None:
     parser.add_argument("phase", choices=("begin", "finish"))
     args = parser.parse_args()
     repository = os.environ["GITHUB_REPOSITORY"]
-    number = int(os.environ["PR_NUMBER"])
-    if number <= 0 or re.fullmatch(r"[\w.-]+/[\w.-]+", repository) is None:
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", repository) is None:
+        raise ValueError("Invalid repository")
+    if args.phase == "begin" and os.environ["GITHUB_EVENT_NAME"] == "workflow_run":
+        number = triggered_pr(
+            repository,
+            os.environ["EXPECTED_HEAD_SHA"],
+            os.environ["HEAD_REPOSITORY"],
+            os.environ["HEAD_BRANCH"],
+        )
+        if number is None:
+            return
+    else:
+        number = int(os.environ["PR_NUMBER"])
+    if number <= 0:
         raise ValueError("Invalid repository or PR number")
     snapshot = Path(os.environ["RUNNER_TEMP"]) / "dependency-policy-pr.json"
     pr = api(f"repos/{repository}/pulls/{number}")
     if args.phase == "begin":
         head = os.environ.get("EXPECTED_HEAD_SHA") or pr["head"]["sha"]
         validate_identity(pr, repository, head)
-        if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and is_dependabot(pr):
-            raise ValueError("Dependabot requires its signed pull_request_target metadata event")
+        if pr["state"] != "open":
+            return
         snapshot.write_text(json.dumps(pr))
         status(repository, head, "pending", "Evaluating automatic merge policy for this commit")
         with Path(os.environ["GITHUB_OUTPUT"]).open("a") as stream:
-            stream.write(f"dependabot={str(is_dependabot(pr)).lower()}\n")
+            stream.write(f"number={number}\n")
         return
 
     previous = json.loads(snapshot.read_text())
@@ -174,16 +246,12 @@ def main() -> None:
         subprocess.run(
             ["gh", "pr", "merge", str(number), "--repo", repository, "--disable-auto"], check=True
         )
-    try:
-        dependencies = json.loads(os.environ.get("DEPENDENCIES_JSON") or "[]")
-    except json.JSONDecodeError:
-        fail(repository, head, number, "Invalid Dependabot metadata; verification must succeed")
-    if is_dependabot(pr) and (
-        os.environ.get("METADATA_OUTCOME") != "success"
-        or not isinstance(dependencies, list)
-        or not dependencies
-    ):
-        fail(repository, head, number, "Dependabot metadata verification failed; regenerate the PR")
+    dependencies = []
+    if is_dependabot(pr):
+        try:
+            dependencies = signed_dependencies(repository, pr)
+        except (ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
+            fail(repository, head, number, f"Dependabot metadata verification failed: {exc}")
     files: list[Mapping[str, Any]] = []
     if is_dependabot(pr):
         for page in range(1, 32):

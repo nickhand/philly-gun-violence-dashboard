@@ -4,24 +4,24 @@
 FROM docker.io/library/ubuntu:26.04@sha256:88a381d5b5eeb2b35d3ad70925a362c37ce569daf43ede89ff818ec20e4d3794 AS ubuntu-base
 
 # Use one reviewed snapshot for both the build tools and the runtime packages.
-ARG UBUNTU_SNAPSHOT=20261115T000000Z
+ARG UBUNTU_SNAPSHOT=20261204T000000Z
 
 # The minimal Ubuntu base intentionally omits CA roots, but apt snapshots use
 # HTTPS. Bootstrap the two artifacts whose hashes were verified in
 # the signed resolute-security Packages index before the first apt call.
-ADD --checksum=sha256:6965aafe69e0a49ef34d2e26f8e83d09d1c6037b7e9ee37f19b292a3c6851621 \
-    https://launchpadlibrarian.net/878823491/openssl_3.5.5-1ubuntu3.7_amd64.deb \
+ADD --checksum=sha256:293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd \
+    https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb \
     /tmp/openssl.deb
-ADD --checksum=sha256:a7e3bf769aec16ba21ca39cba180d6d311dafcbae68346a05f137c5cc26c9ca6 \
-    https://snapshot.ubuntu.com/ubuntu/20261115T000000Z/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.26.04.2_all.deb \
+ADD --checksum=sha256:58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a \
+    https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb \
     /tmp/ca-certificates.deb
 
 RUN DEBIAN_FRONTEND=noninteractive dpkg --install \
         /tmp/openssl.deb /tmp/ca-certificates.deb \
     && test "$(dpkg-query --show --showformat='${Version}' openssl)" \
-        = "3.5.5-1ubuntu3.7" \
+        = "3.5.5-1ubuntu3.8" \
     && test "$(dpkg-query --show --showformat='${Version}' ca-certificates)" \
-        = "20260816ubuntu0.26.04.2" \
+        = "20261130ubuntu0.26.04.1" \
     && test -s /etc/ssl/certs/ca-certificates.crt \
     && rm -f /tmp/openssl.deb /tmp/ca-certificates.deb
 
@@ -38,14 +38,14 @@ RUN sed -i \
 # Only the dated snapshot can supply indexes. For the .debs named and hashed
 # in those indexes, try the main archive first, then the snapshot for versions
 # the archive no longer carries. APT mirror metadata follows a literal tab.
-RUN test "$UBUNTU_SNAPSHOT" = "20261115T000000Z" \
+RUN test "$UBUNTU_SNAPSHOT" = "20261204T000000Z" \
     && printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\nhttps://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n' \
         "$UBUNTU_SNAPSHOT" > "/etc/apt/ubuntu-${UBUNTU_SNAPSHOT}.mirrors" \
     && printf '%s\n' \
         'Types: deb' \
         "URIs: mirror+file:/etc/apt/ubuntu-${UBUNTU_SNAPSHOT}.mirrors" \
-        'Suites: resolute resolute-updates resolute-backports resolute-security' \
-        'Components: main restricted universe multiverse' \
+        'Suites: resolute resolute-updates resolute-security' \
+        'Components: main universe' \
         'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
         > /etc/apt/sources.list.d/ubuntu.sources
 
@@ -114,7 +114,7 @@ ADD --checksum=sha256:fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e922
 # image removes the otherwise unused privilege-bearing helper entirely.
 RUN rm -rf /var/lib/apt/lists/* \
     && apt-get --error-on=any update \
-    && for suite in resolute resolute-updates resolute-backports resolute-security; do \
+    && for suite in resolute resolute-updates resolute-security; do \
         test -f /var/lib/apt/lists/*"ubuntu-${UBUNTU_SNAPSHOT}.mirrors_dists_${suite}_InRelease" \
             || exit 1; \
         find /var/lib/apt/lists -maxdepth 1 -type f \
@@ -150,9 +150,9 @@ RUN rm -rf /var/lib/apt/lists/* \
     && test "$(dpkg-query --show --showformat='${Version}' libaom3)" \
         = "3.13.1-2ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' ca-certificates)" \
-        = "20260816ubuntu0.26.04.2" \
+        = "20261130ubuntu0.26.04.1" \
     && test "$(dpkg-query --show --showformat='${Version}' perl-base)" \
-        = "5.40.1-7ubuntu0.4" \
+        = "5.40.1-7ubuntu0.5" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif1)" \
         = "1.21.2-3ubuntu0.7" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif-plugin-aomdec)" \
