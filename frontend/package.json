@@ -72,12 +72,13 @@
       "tar": "8.1.3"
     },
     "devalue": "5.9.3",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "simple-git": "4.0.2",
     "seroval": "1.6.12",
     "postcss-selector-parser": "7.1.6",
     "miniflare": {
-      "undici": "7.30.1"
+      "undici": "7.30.1",
+      "ws": "8.23.1"
     },
     "braces": "$braces"
   }
