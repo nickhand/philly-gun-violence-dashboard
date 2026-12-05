@@ -286,6 +286,22 @@ def test_busy_courts_defer_without_building_or_writing(operator, monkeypatch):
     operator.s3.put_object.assert_not_called()
 
 
+def test_only_automatic_planning_skips_a_superseded_release(operator, monkeypatch):
+    monkeypatch.setattr(CI, "require_current_main", Mock(side_effect=CI.SupersededRelease))
+    emit = Mock()
+    monkeypatch.setattr(CI, "output", emit)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    operator.plan(verify_only=False)
+    emit.assert_called_once_with("ready", "false")
+    operator.idle.assert_not_called()
+    with pytest.raises(CI.SupersededRelease):
+        operator.promote()
+    operator.s3.put_object.assert_not_called()
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    with pytest.raises(CI.SupersededRelease):
+        operator.plan(verify_only=True)
+
+
 def test_plan_compares_against_the_active_release_with_an_unchanged_lock(operator, monkeypatch):
     monkeypatch.setattr(CI, "lock_digest", lambda _: operator.current.chrome_lock_sha256)
     main_sha = "c" * 40
