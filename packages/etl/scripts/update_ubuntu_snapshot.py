@@ -10,9 +10,11 @@ import lzma
 import re
 import subprocess
 import tempfile
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -27,8 +29,16 @@ ARCHIVE_SIGNER = "F6ECB3762474EDA9D21B7022871920D1991BC93C"
 
 
 def download(url: str, limit: int) -> bytes:
-    with urlopen(url, timeout=120) as response:
-        data = response.read(limit + 1)
+    for attempt in range(4):
+        try:
+            with urlopen(url, timeout=120) as response:
+                data = response.read(limit + 1)
+            break
+        except HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+            exc.close()
+            time.sleep(2**attempt)
     if not data or len(data) > limit:
         raise ValueError("Ubuntu artifact is empty or exceeds its size limit")
     return data

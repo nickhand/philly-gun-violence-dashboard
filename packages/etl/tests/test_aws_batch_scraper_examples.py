@@ -39,7 +39,8 @@ def test_courts_image_pins_supported_ubuntu_snapshot_and_chrome() -> None:
         r"https://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n"
     ) in source
     assert '"URIs: mirror+file:/etc/apt/ubuntu-${UBUNTU_SNAPSHOT}.mirrors"' in source
-    assert "Suites: resolute resolute-updates resolute-backports resolute-security" in source
+    assert "'Suites: resolute resolute-updates resolute-security'" in source
+    assert "'Components: main universe'" in source
     assert "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" in source
     assert "> /etc/apt/sources.list.d/ubuntu.sources" in source
     fresh_indexes = "RUN rm -rf /var/lib/apt/lists/* \\\n    && apt-get --error-on=any update"
