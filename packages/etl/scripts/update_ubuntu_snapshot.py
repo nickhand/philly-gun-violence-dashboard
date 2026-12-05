@@ -29,7 +29,8 @@ ARCHIVE_SIGNER = "F6ECB3762474EDA9D21B7022871920D1991BC93C"
 
 
 def download(url: str, limit: int) -> bytes:
-    for attempt in range(4):
+    attempt = 0
+    while True:
         try:
             with urlopen(url, timeout=120) as response:
                 data = response.read(limit + 1)
@@ -39,6 +40,7 @@ def download(url: str, limit: int) -> bytes:
                 raise
             exc.close()
             time.sleep(2**attempt)
+            attempt += 1
     if not data or len(data) > limit:
         raise ValueError("Ubuntu artifact is empty or exceeds its size limit")
     return data
