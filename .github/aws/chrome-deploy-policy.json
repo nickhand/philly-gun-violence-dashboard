@@ -5,7 +5,8 @@
     {"Sid": "OnlyScraperImage", "Effect": "Allow", "Action": [
       "ecr:DescribeRepositories", "ecr:ListImages", "ecr:DescribeImages", "ecr:BatchGetImage",
       "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload",
-      "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:DescribeImageScanFindings"
+      "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:DescribeImageScanFindings",
+      "ecr:StartImageScan"
     ], "Resource": "arn:aws:ecr:us-east-1:985454606291:repository/ujs-scraper"},
     {"Sid": "ReadCluster", "Effect": "Allow", "Action": "ecs:DescribeClusters",
       "Resource": "arn:aws:ecs:us-east-1:985454606291:cluster/ujs-scraper"},

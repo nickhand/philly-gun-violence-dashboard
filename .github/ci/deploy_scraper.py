@@ -314,7 +314,11 @@ class Deployment:
             release_image.preflight_release(target)
             subprocess.run(["docker", "tag", image_id, remote_tag], check=True)
             subprocess.run(["docker", "push", remote_tag], check=True)
-        digest = release_image.verify_remote_scan(target, expected_image_id=image_id)
+        digest = release_image.verify_remote_scan(
+            target,
+            expected_image_id=image_id,
+            existing_digest=existing[0]["imageDigest"] if existing else None,
+        )
         release_image.write_verified_release_receipt(
             scan_dir / "receipt.json",
             scan_dir / "release.json",
