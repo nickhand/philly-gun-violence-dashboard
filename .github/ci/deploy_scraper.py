@@ -31,6 +31,10 @@ ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE = ROOT / ".artifacts/scraper-deploy"
 
 
+class SupersededRelease(RuntimeError):
+    """The checked-out candidate has been superseded on main."""
+
+
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
@@ -65,7 +69,8 @@ def require_current_main():
     require(os.environ.get("GITHUB_REF") == "refs/heads/main", "Only main can deploy")
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     current = command_json("gh", "api", f"repos/{REPO}/git/ref/heads/main")["object"]["sha"]
-    require(sha == current, "Main advanced; leave production unchanged and retry latest main")
+    if sha != current:
+        raise SupersededRelease("Main advanced; leave production unchanged and retry latest main")
     runs = command_json(
         "gh",
         "run",
@@ -222,7 +227,14 @@ class Deployment:
         }
 
     def plan(self, verify_only, force=False):
-        sha = require_current_main()
+        try:
+            sha = require_current_main()
+        except SupersededRelease:
+            if os.environ.get("GITHUB_EVENT_NAME") != "workflow_run":
+                raise
+            summary("A newer commit reached main before this queued deployment started.")
+            output("ready", "false")
+            return
         lock = lock_digest((ROOT / "packages/etl/chrome-lock.json").read_bytes())
         if (
             not verify_only
