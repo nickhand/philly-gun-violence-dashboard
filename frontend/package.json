@@ -37,17 +37,17 @@
   },
   "dependencies": {
     "@nuxtjs/sitemap": "8.6.2",
-    "@unhead/vue": "^2.1.18",
+    "@unhead/vue": "^2.1.19",
     "@uswds/uswds": "^3.14.0",
     "braces": "file:vendor/braces-3.0.4-philly.1.tgz",
-    "maplibre-gl": "6.17.0",
+    "maplibre-gl": "6.20.0",
     "nuxt": "^4.6.4",
     "posthog-js": "1.454.0",
     "vue": "3.5.46",
-    "vue-router": "5.5.1"
+    "vue-router": "5.6.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@types/geojson": "^7946.0.14",
     "@types/node": "^20.19.43",
@@ -61,7 +61,7 @@
     "vite": "^7.3.8",
     "vitest": "^4.1.12",
     "vue-tsc": "^3.3.14",
-    "wrangler": "4.166.0"
+    "wrangler": "4.169.1"
   },
   "overrides": {
     "brace-expansion@^2.0.0": "2.1.7",
