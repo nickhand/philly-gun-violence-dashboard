@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "snapshot": "20261204T000000Z",
+  "snapshot": "20261206T000000Z",
   "packages": {
     "apt": {
       "version": "3.2.1ubuntu0.1",
@@ -105,11 +105,11 @@
   },
   "bootstrap": {
     "openssl": {
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261206T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
       "sha256": "293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd"
     },
     "ca-certificates": {
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261206T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
       "sha256": "58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a"
     }
   }
