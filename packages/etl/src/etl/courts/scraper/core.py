@@ -15,6 +15,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from tenacity import Retrying, retry_if_exception_type, stop_after_attempt, wait_random_exponential
 
 from etl.courts.scraper.classifier import (
+    BLOCKED_MARKERS,
+    SERVER_ERROR_STATUS_CODES,
     Classification,
     ClassificationResult,
     classify_case_search,
@@ -24,6 +26,8 @@ from etl.courts.scraper.origin_policy import PortalOriginPolicy
 from etl.courts.scraper.schema import PortalResult, SoftBlocked
 
 if TYPE_CHECKING:
+    from playwright.sync_api import Response
+
     from etl.courts.scraper.net_observer import NetworkObserver
 
 __all__ = ["UJSPortalScraper", "RetryableScrapeError"]
@@ -150,6 +154,8 @@ class UJSPortalScraper:
         Maximum wait time between retries, in seconds.
     errors : str
         Error handling strategy; either "raise" or "ignore".
+    retry_landing_timeout : bool
+        Allow the deployment probe one more load of the initial form before any search.
     """
 
     search_by: Literal["Incident Number", "Docket Number"] = "Incident Number"
@@ -159,6 +165,7 @@ class UJSPortalScraper:
     wait_min: float = 5.0
     wait_max: float = 30.0
     errors: Literal["raise", "ignore"] = "raise"
+    retry_landing_timeout: bool = False
 
     _playwright: Playwright | None = field(init=False, default=None)
     _browser: Browser | None = field(init=False, default=None)
@@ -245,12 +252,7 @@ class UJSPortalScraper:
             if self._net_observer:
                 self._net_observer.attach(self._page)
 
-            self._page.goto(PORTAL_URL, wait_until="domcontentloaded", timeout=_NAV_TIMEOUT_MS)
-            self._page.wait_for_selector(
-                SEARCH_BY_DROPDOWN,
-                state="visible",
-                timeout=_NAV_TIMEOUT_MS,
-            )
+            self._load_search_form(self._page)
             self._page.select_option(SEARCH_BY_DROPDOWN, label=self.search_by)
             self.assert_portal_origin()
         except BaseException:
@@ -258,6 +260,46 @@ class UJSPortalScraper:
             raise
 
         return self._page
+
+    def _load_search_form(self, page: Page) -> None:
+        """Keep a cold landing-page retry separate from the single synthetic lookup."""
+        for attempt in (1, 2):
+            response = page.goto(PORTAL_URL, wait_until="domcontentloaded", timeout=_NAV_TIMEOUT_MS)
+            try:
+                page.wait_for_selector(SEARCH_BY_DROPDOWN, state="visible", timeout=_NAV_TIMEOUT_MS)
+                return
+            except PlaywrightTimeoutError:
+                if not self.retry_landing_timeout:
+                    raise
+                self.assert_portal_origin()
+                # Only log counts and HTTP status. Never log page content or request URLs.
+                status = response.status if response is not None else None
+                logger.warning(
+                    "Court probe timed out waiting for the search form on load {} "
+                    "(HTTP {}, response counts {}, failed requests {})",
+                    attempt,
+                    status,
+                    self._net_observer.status_histogram,
+                    self._net_observer.requestfailed_count,
+                )
+                if attempt == 2 or not self._can_reload_form(page, response):
+                    raise
+                time.sleep(15)
+
+    def _can_reload_form(self, page: Page, response: Response | None) -> bool:
+        if (
+            response is None
+            or page.url != PORTAL_URL
+            or self._net_observer.has_soft_block_status()
+            or "retry-after" in response.headers
+        ):
+            return False
+        if response.status in SERVER_ERROR_STATUS_CODES:
+            return True
+        if response.status != 200 or page.title().strip() != "Case Search":
+            return False
+        content = page.content().casefold()
+        return not any(marker.casefold() in content for marker in BLOCKED_MARKERS)
 
     def assert_portal_origin(self) -> None:
         """Fail if any browser request or the final page escaped the UJS origin."""

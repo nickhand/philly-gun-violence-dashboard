@@ -118,6 +118,18 @@ def test_exact_live_probe_passes(probe):
     CI.verify_probe(*probe)
 
 
+def test_failed_probe_links_the_task_alert_to_the_right_log_without_printing_logs(probe):
+    task, eni, _, config, role = probe
+    task["taskArn"] = "arn:aws:ecs:us-east-1:123456789012:task/ujs-scraper/" + "a" * 32
+    task["containers"][0]["exitCode"] = 1
+    with pytest.raises(RuntimeError) as error:
+        CI.verify_probe(task, eni, ["private log entry"], config, role)
+    message = str(error.value)
+    assert "Deployment worker probe failed" in message
+    assert "a" * 32 in message and "exit code 1" in message
+    assert "worker-logs.json" in message and "private log entry" not in message
+
+
 @pytest.mark.parametrize(
     "mutation",
     [
