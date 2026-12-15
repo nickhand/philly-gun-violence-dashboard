@@ -54,7 +54,28 @@ jobs:
         run: |
           set -euo pipefail
           aws ecr get-login-password | docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com"
-          packages/etl/.venv/bin/python packages/etl/scripts/scan_deployed_scraper.py "${RUNNER_TEMP}/evidence" "${RUNNER_TEMP}/observation.json"
+          scan_deployed_scraper() {
+            packages/etl/.venv/bin/python packages/etl/scripts/scan_deployed_scraper.py "$1" "${RUNNER_TEMP}/observation.json"
+          }
+          evidence="${RUNNER_TEMP}/evidence"
+          scan_deployed_scraper "$evidence" || {
+            # The daily database can still be publishing at dispatch time.
+            # Retry only an explicit age rejection, never a finding or a bad scan.
+            status=$?
+            if [[ "$status" != 1 || -e "${RUNNER_TEMP}/observation.json" ]]; then
+              exit "$status"
+            fi
+            jq -se '
+              length == 1 and (.[0] |
+                .schema_version == 1 and .verified == false and .status == "failed" and
+                (.message | contains("scanner exit status 1;") and
+                  contains("failed to load vulnerability db: the vulnerability database was built") and
+                  contains("max allowed age is 1 day")))
+            ' "$evidence/FAILED.json" >/dev/null
+            echo 'Grype database exceeded 24 hours. Retrying once in 20 minutes with a fresh database and release pointer.'
+            sleep 1200
+            scan_deployed_scraper "$evidence/retry"
+          }
       - name: Record incomplete coverage
         if: steps.scan.outcome == 'failure'
         run: |
