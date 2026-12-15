@@ -377,14 +377,12 @@ nor WebSockets. A newly required origin or WebSocket is therefore a failing
 policy change to investigate and review, not something the worker follows
 implicitly.
 
-Before its first APT transaction, the build downloads the TLS certificate bundle
-from the pinned Ubuntu snapshot and its OpenSSL dependency from Launchpad
-Librarian. Docker verifies
-`openssl` 3.5.5-1ubuntu3.7 (SHA-256
-`6965aafe69e0a49ef34d2e26f8e83d09d1c6037b7e9ee37f19b292a3c6851621`)
-and `ca-certificates` 20260816ubuntu0.26.04.2 (SHA-256
-`a7e3bf769aec16ba21ca39cba180d6d311dafcbae68346a05f137c5cc26c9ca6`)
-against hashes published in the snapshot's `resolute-security` Packages index.
+Before the first APT transaction, CI and release builds check whether Ubuntu's
+ordinary archive still carries the pinned OpenSSL and CA certificate packages.
+If either check fails, the build uses the dated snapshot for both files.
+Direct Docker builds default to the snapshot. For either source, Docker checks
+each file against its exact SHA-256 from the signed snapshot indexes recorded
+in [ubuntu-lock.json](ubuntu-lock.json). A mismatch blocks installation.
 The Ubuntu archive key `F6ECB3762474EDA9D21B7022871920D1991BC93C` signs its
 InRelease file. The build clears inherited package lists and requires fresh,
 authenticated indexes for every configured suite before installing packages.

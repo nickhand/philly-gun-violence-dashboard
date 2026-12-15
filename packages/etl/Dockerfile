@@ -8,12 +8,14 @@ ARG UBUNTU_SNAPSHOT=20261214T000000Z
 
 # The minimal Ubuntu base intentionally omits CA roots, but apt snapshots use
 # HTTPS. Bootstrap the two artifacts whose hashes were verified in
-# the signed resolute-security Packages index before the first apt call.
+# the signed snapshot indexes before the first apt call. CI and releases use
+# the ordinary archive while it carries both matching files.
+ARG UBUNTU_BOOTSTRAP_BASE=snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}
 ADD --checksum=sha256:293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd \
-    https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb \
+    https://${UBUNTU_BOOTSTRAP_BASE}/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb \
     /tmp/openssl.deb
 ADD --checksum=sha256:58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a \
-    https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb \
+    https://${UBUNTU_BOOTSTRAP_BASE}/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb \
     /tmp/ca-certificates.deb
 
 RUN DEBIAN_FRONTEND=noninteractive dpkg --install \
