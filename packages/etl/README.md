@@ -504,6 +504,14 @@ to the live portal under the exact-origin policy. It requires the portal's
 explicit zero-results response and verifies the running Chrome process has
 the expected `--no-sandbox` argument.
 
+If the initial search form times out on the expected Case Search page or a
+transient server error, the probe can reload it once after 15 seconds in the
+same browser. This happens before any lookup. The synthetic search still gets
+one attempt. A second timeout, an access denial, or an origin violation stops
+promotion. A failed probe can trigger the court task email. Match the task ID
+to the deployment log and inspect `worker-logs.json` or `monitor-logs.json` in
+the release evidence before taking action. A probe never submits a scrape.
+
 Promote only when the task exits zero and its logs contain this marker exactly
 once:
 

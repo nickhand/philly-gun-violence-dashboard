@@ -406,9 +406,10 @@ def test_fargate_smoke_requires_a_conclusive_synthetic_lookup_while_browser_is_o
     page.wait_for_selector.return_value = object()
 
     class FakeScraper:
-        def __init__(self, *, max_attempts: int, errors: str) -> None:
+        def __init__(self, *, max_attempts: int, errors: str, retry_landing_timeout: bool) -> None:
             assert max_attempts == 1
             assert errors == "raise"
+            assert retry_landing_timeout is True
             self.page = page
 
         def __enter__(self) -> FakeScraper:
