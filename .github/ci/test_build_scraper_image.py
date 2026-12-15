@@ -5,11 +5,13 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 MODULE_PATH = Path(__file__).with_name("build_scraper_image.py")
 spec = importlib.util.spec_from_file_location("build_scraper_image", MODULE_PATH)
@@ -23,6 +25,44 @@ TRANSIENT_DIGEST = (
     "ERROR: failed to build: failed to solve: digest mismatch sha256:"
     f"{BUILD.CANONICAL_503_SHA256}: sha256:{'a' * 64}\n"
 )
+
+
+class BootstrapMirrorTests(unittest.TestCase):
+    lock = (MODULE_PATH.parents[2] / BUILD.UBUNTU_LOCK).read_bytes()
+
+    def test_archive_requires_both_signed_package_paths(self) -> None:
+        with patch.object(BUILD, "urlopen") as fetch:
+            fetch.return_value.__enter__.return_value.status = 200
+            self.assertEqual(
+                BUILD.bootstrap_args(self.lock),
+                ("--build-arg", "UBUNTU_BOOTSTRAP_BASE=archive.ubuntu.com/ubuntu"),
+            )
+        requests = [call.args[0] for call in fetch.call_args_list]
+        self.assertEqual([req.get_method() for req in requests], ["HEAD", "HEAD"])
+        packages = json.loads(self.lock)["packages"]
+        self.assertEqual(
+            [req.full_url for req in requests],
+            [
+                f"https://archive.ubuntu.com/ubuntu/{packages[name]['filename']}"
+                for name in ("openssl", "ca-certificates")
+            ],
+        )
+
+    def test_unavailable_package_leaves_the_snapshot_default_in_place(self) -> None:
+        for failure in (HTTPError("url", 404, "retired", {}, None), TimeoutError()):
+            with self.subTest(failure=failure), patch.object(BUILD, "urlopen") as fetch:
+                available = io.BytesIO()
+                available.status = 200
+                fetch.side_effect = [available, failure]
+                self.assertEqual(BUILD.bootstrap_args(self.lock), ())
+                self.assertEqual(fetch.call_count, 2)
+
+    def test_a_lock_cannot_redirect_the_archive_check_to_another_host(self) -> None:
+        lock = json.loads(self.lock)
+        lock["packages"]["openssl"]["filename"] = "https://example.test/openssl.deb"
+        with patch.object(BUILD, "urlopen") as fetch, self.assertRaises(ValueError):
+            BUILD.bootstrap_args(json.dumps(lock).encode())
+        fetch.assert_not_called()
 
 
 class ScraperBuildRetryTests(unittest.TestCase):

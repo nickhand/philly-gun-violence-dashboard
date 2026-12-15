@@ -64,9 +64,13 @@ def test_courts_image_pins_supported_ubuntu_snapshot_and_chrome() -> None:
     assert source.count("|| exit 1;") >= 2
     assert "apt-get update" not in source
     assert "snapshot.debian.org" not in source
+    assert "ARG UBUNTU_BOOTSTRAP_BASE=snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}" in source
+    snapshot_source = source.replace(
+        "${UBUNTU_BOOTSTRAP_BASE}", f"snapshot.ubuntu.com/ubuntu/{OS_LOCK['snapshot']}"
+    )
     for package in OS_LOCK["bootstrap"].values():
         assert f"ADD --checksum=sha256:{package['sha256']}" in source
-        assert package["url"] in source
+        assert package["url"] in snapshot_source
     assert expected_chrome in source
     assert PINNED_CHROME_FILENAME in source
     assert f'= "{PINNED_CHROME_VERSION}"' in source

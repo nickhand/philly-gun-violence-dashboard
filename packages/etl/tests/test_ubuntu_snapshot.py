@@ -23,17 +23,19 @@ def test_transient_snapshot_failure_retries_the_same_url(monkeypatch):
 
     url = "https://snapshot.ubuntu.com/example"
     calls = []
+    delays = []
 
     def fetch(request, *, timeout):
         calls.append(request)
-        if len(calls) == 1:
+        if len(calls) <= 3:
             raise HTTPError(request, 503, "unavailable", {}, None)
         return BytesIO(b"package index")
 
     monkeypatch.setattr(updater, "urlopen", fetch)
-    monkeypatch.setattr(updater.time, "sleep", lambda _: None)
+    monkeypatch.setattr(updater.time, "sleep", delays.append)
     assert updater.download(url, 32) == b"package index"
-    assert calls == [url, url]
+    assert calls == [url] * 4
+    assert delays == [10, 20, 40]
 
 
 def test_index_bytes_and_size_must_match_signed_release():
@@ -67,10 +69,13 @@ def test_render_keeps_chrome_and_bubblewrap_pins(tmp_path):
     new = json.loads(json.dumps(old))
     new["snapshot"] = "20261116T000000Z"
     new["packages"]["libc6"]["version"] = "2.43-2ubuntu2.8"
-    new["bootstrap"]["openssl"] = {
-        "url": "https://snapshot.ubuntu.com/openssl.deb",
-        "sha256": "b" * 64,
-    }
+    new["packages"]["openssl"].update(filename="pool/main/o/openssl/new.deb", sha256="b" * 64)
+    for name in new["bootstrap"]:
+        package = new["packages"][name]
+        new["bootstrap"][name] = {
+            "url": f"https://snapshot.ubuntu.com/ubuntu/{new['snapshot']}/{package['filename']}",
+            "sha256": package["sha256"],
+        }
     chrome_version = json.loads((ROOT / "packages/etl/chrome-lock.json").read_text())["package"][
         "product_version"
     ]
@@ -90,6 +95,9 @@ def test_render_keeps_chrome_and_bubblewrap_pins(tmp_path):
         assert "0.12.0-0philly1" in rendered
         assert "2.43-2ubuntu2.8" in rendered
     updater.check(tmp_path, new)
+    new["bootstrap"]["openssl"]["sha256"] = "c" * 64
+    with pytest.raises(AssertionError):
+        updater.check(tmp_path, new)
 
 
 def test_unexpected_archive_signer_is_rejected(monkeypatch, tmp_path):

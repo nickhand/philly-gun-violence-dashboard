@@ -361,6 +361,7 @@ def test_scraper_input_diff_tracks_image_sources_and_ignores_unrelated_commits(
         "packages/aws-batch-scraper/uv.lock",
         "packages/dashboard-utils/src/dashboard_utils/util.py",
         "packages/etl/pyproject.toml",
+        "packages/etl/ubuntu-lock.json",
         ".dockerignore",
         "packages/etl/Dockerfile",
     ):

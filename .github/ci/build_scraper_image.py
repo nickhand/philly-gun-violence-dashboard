@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -11,7 +12,9 @@ import tempfile
 import time
 from collections import deque
 from collections.abc import Callable
+from http.client import HTTPException
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 # SHA256 of Canonical's observed 108-byte HTTP 503 response body. Never accept
 # these bytes: BuildKit rejects them, and a retry must still pass ADD's checksum.
@@ -28,6 +31,8 @@ BUILD_COMMAND = (
 )
 MAX_ATTEMPTS = 3
 BUILD_ARCHIVE: Path | None = None
+UBUNTU_LOCK = Path("packages/etl/ubuntu-lock.json")
+UBUNTU_ARCHIVE = "archive.ubuntu.com/ubuntu"
 _DIGEST_MISMATCH = re.compile(r"digest mismatch sha256:([0-9a-f]{64}):")
 _HTTP_TRANSIENT = re.compile(
     r"\b(?:429\s+Too\s+Many\s+Requests|502\s+Bad\s+Gateway|"
@@ -35,6 +40,27 @@ _HTTP_TRANSIENT = re.compile(
     r"|\b(?:HTTP(?:/[0-9.]+)?(?: status)?|status code)\s*[:=]?\s*(?:429|502|503|504)\b",
     re.IGNORECASE,
 )
+
+
+def bootstrap_args(lock: bytes) -> tuple[str, ...]:
+    """Prefer the ordinary archive if both pinned bootstrap packages are still available."""
+    packages = json.loads(lock)["packages"]
+    for name in ("openssl", "ca-certificates"):
+        filename = packages[name]["filename"]
+        if not re.fullmatch(r"pool/[A-Za-z0-9_+./:~%-]+\.deb", filename) or ".." in filename:
+            raise ValueError(f"Unsafe Ubuntu bootstrap path for {name}")
+        # HEAD only selects a mirror. Docker must verify every byte against
+        # the same SHA-256 from the signed snapshot, regardless of the source.
+        request = Request(f"https://{UBUNTU_ARCHIVE}/{filename}", method="HEAD")
+        try:
+            with urlopen(request, timeout=15) as response:
+                if response.status != 200:
+                    return ()
+        except (OSError, HTTPException):
+            print(f"Archive unavailable for {name}. Using the pinned Ubuntu snapshot.", flush=True)
+            return ()
+    print("Using the Ubuntu archive for the two checksum-pinned bootstrap files.", flush=True)
+    return ("--build-arg", f"UBUNTU_BOOTSTRAP_BASE={UBUNTU_ARCHIVE}")
 
 
 def transient_download_failure(output: str) -> bool:
@@ -120,6 +146,7 @@ if __name__ == "__main__":
     parser.add_argument("--release-tag")
     args = parser.parse_args()
     if args.release_tag is None:
+        BUILD_COMMAND = (*BUILD_COMMAND[:-1], *bootstrap_args(UBUNTU_LOCK.read_bytes()), ".")
         sys.exit(build_with_retry())
     # Release context comes exclusively from the exact commit, including on retries.
     if re.fullmatch(r"[0-9a-f]{40}", args.release_tag) is None:
@@ -134,6 +161,7 @@ if __name__ == "__main__":
             "docker",
             "build",
             "--progress=plain",
+            *bootstrap_args(subprocess.check_output(["git", "show", f"HEAD:{UBUNTU_LOCK}"])),
             "--platform",
             "linux/amd64",
             "--label",

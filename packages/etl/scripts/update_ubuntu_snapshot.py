@@ -39,7 +39,8 @@ def download(url: str, limit: int) -> bytes:
             if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
                 raise
             exc.close()
-            time.sleep(2**attempt)
+            # Short bursts of 503s from the snapshot service can outlast a few seconds.
+            time.sleep(10 * 2**attempt)
             attempt += 1
     if not data or len(data) > limit:
         raise ValueError("Ubuntu artifact is empty or exceeds its size limit")
@@ -152,9 +153,7 @@ def render(text: str, old: dict[str, Any], new: dict[str, Any]) -> str:
         )
         text = re.sub(pattern, lambda m, after=after: m[1] + after + '"', text)
     for name, package in old["bootstrap"].items():
-        text = text.replace(
-            package["url"].replace(old["snapshot"], new["snapshot"]), new["bootstrap"][name]["url"]
-        )
+        text = text.replace(old["packages"][name]["filename"], new["packages"][name]["filename"])
         text = text.replace(package["sha256"], new["bootstrap"][name]["sha256"])
     return text
 
@@ -175,8 +174,19 @@ def check(root: Path, lock: dict[str, Any]) -> None:
         if name not in ("openssl", "xz-utils"):
             for path in CONSUMERS[1:]:
                 assert f"deb:{name}={package['version']}" in (root / path).read_text(), (name, path)
-    for package in lock["bootstrap"].values():
-        assert package["url"] in source and f"ADD --checksum=sha256:{package['sha256']}" in source
+    assert "ARG UBUNTU_BOOTSTRAP_BASE=snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}" in source
+    for name in ("openssl", "ca-certificates"):
+        record = lock["packages"][name]
+        filename = record["filename"]
+        assert lock["bootstrap"][name] == {
+            "url": f"https://snapshot.ubuntu.com/ubuntu/{lock['snapshot']}/{filename}",
+            "sha256": record["sha256"],
+        }
+        assert (
+            f"ADD --checksum=sha256:{record['sha256']} \\\n"
+            f"    https://${{UBUNTU_BOOTSTRAP_BASE}}/{filename} \\\n"
+            f"    /tmp/{name}.deb"
+        ) in source
 
 
 def main() -> None:

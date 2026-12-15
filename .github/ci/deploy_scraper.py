@@ -108,6 +108,7 @@ def scraper_image_inputs_changed(deployed_sha: str, main_sha: str) -> bool:
         ".dockerignore",
         ":(glob)**/.gitattributes",  # git archive honors export-ignore and export-subst.
         ".github/ci/build_scraper_image.py",
+        "packages/etl/ubuntu-lock.json",
         *local_docker_sources((ROOT / dockerfile).read_text()),
     )
     diff = subprocess.run(
