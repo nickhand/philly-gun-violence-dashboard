@@ -101,8 +101,8 @@ COPY --from=bubblewrap-build /bubblewrap.deb /tmp/bubblewrap.deb
 # Installing the local deb through apt lets Ubuntu resolve its runtime libraries
 # from the same signed snapshot as the rest of the image.
 # BEGIN GENERATED: chrome-lock-package
-ADD --checksum=sha256:fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e9229d6c78 \
-    https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_158.0.8127.107-1_amd64.deb \
+ADD --checksum=sha256:5ab9d93f3a84a2b1d9b5f40ef0561a5f67a242c073988054654f97ba2fa98e9a \
+    https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.58-1_amd64.deb \
     /tmp/google-chrome-stable.deb
 # END GENERATED: chrome-lock-package
 
@@ -132,7 +132,7 @@ RUN rm -rf /var/lib/apt/lists/* \
         tzdata \
         /tmp/google-chrome-stable.deb /tmp/bubblewrap.deb \
     && test "$(dpkg-query --show --showformat='${Version}' google-chrome-stable)" \
-        = "158.0.8127.107-1" \
+        = "159.0.8154.58-1" \
     && test "$(dpkg-query --show --showformat='${Version}' apt)" \
         = "3.2.1ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' libapt-pkg7.0)" \
@@ -175,7 +175,7 @@ RUN rm -rf /var/lib/apt/lists/* \
         = "0.12.0-0philly1" \
     && test "$(bwrap --version)" = "bubblewrap 0.12.0" \
     && test -z "$(dpkg --audit)" \
-    && test "$(google-chrome --product-version)" = "158.0.8127.107" \
+    && test "$(google-chrome --product-version)" = "159.0.8154.58" \
     && python3 -c 'import sys; assert sys.version_info >= (3, 13), sys.version' \
     && rm -f \
         /tmp/google-chrome-stable.deb /tmp/bubblewrap.deb \
@@ -244,7 +244,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && uv sync --project /app/etl --locked \
     && /app/.venv/bin/python -c \
         "import importlib.metadata as m, sys; assert sys.version_info >= (3, 13), sys.version; assert m.version('playwright') == '1.65.2'" \
-    && test "$(google-chrome --product-version)" = "158.0.8127.107" \
+    && test "$(google-chrome --product-version)" = "159.0.8154.58" \
     && test ! -e /ms-playwright \
     && test ! -e /root/.cache/ms-playwright
 
