@@ -1,19 +1,19 @@
 # Use an ECR-supported LTS userspace and pin its exact linux/amd64 manifest.
 # Resolve multiarch index updates to their linux/amd64 child before changing this pin.
 # Docker Hub serves the identical manifest without ECR Public's shared CI quota.
-FROM docker.io/library/ubuntu:26.04@sha256:88a381d5b5eeb2b35d3ad70925a362c37ce569daf43ede89ff818ec20e4d3794 AS ubuntu-base
+FROM docker.io/library/ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c AS ubuntu-base
 
 # Use one reviewed snapshot for both the build tools and the runtime packages.
-ARG UBUNTU_SNAPSHOT=20261204T000000Z
+ARG UBUNTU_SNAPSHOT=20261214T000000Z
 
 # The minimal Ubuntu base intentionally omits CA roots, but apt snapshots use
 # HTTPS. Bootstrap the two artifacts whose hashes were verified in
 # the signed resolute-security Packages index before the first apt call.
 ADD --checksum=sha256:293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd \
-    https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb \
+    https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb \
     /tmp/openssl.deb
 ADD --checksum=sha256:58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a \
-    https://snapshot.ubuntu.com/ubuntu/20261204T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb \
+    https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb \
     /tmp/ca-certificates.deb
 
 RUN DEBIAN_FRONTEND=noninteractive dpkg --install \
@@ -38,7 +38,7 @@ RUN sed -i \
 # Only the dated snapshot can supply indexes. For the .debs named and hashed
 # in those indexes, try the main archive first, then the snapshot for versions
 # the archive no longer carries. APT mirror metadata follows a literal tab.
-RUN test "$UBUNTU_SNAPSHOT" = "20261204T000000Z" \
+RUN test "$UBUNTU_SNAPSHOT" = "20261214T000000Z" \
     && printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\nhttps://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n' \
         "$UBUNTU_SNAPSHOT" > "/etc/apt/ubuntu-${UBUNTU_SNAPSHOT}.mirrors" \
     && printf '%s\n' \
@@ -101,8 +101,8 @@ COPY --from=bubblewrap-build /bubblewrap.deb /tmp/bubblewrap.deb
 # Installing the local deb through apt lets Ubuntu resolve its runtime libraries
 # from the same signed snapshot as the rest of the image.
 # BEGIN GENERATED: chrome-lock-package
-ADD --checksum=sha256:fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e9229d6c78 \
-    https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_158.0.8127.107-1_amd64.deb \
+ADD --checksum=sha256:5ab9d93f3a84a2b1d9b5f40ef0561a5f67a242c073988054654f97ba2fa98e9a \
+    https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.58-1_amd64.deb \
     /tmp/google-chrome-stable.deb
 # END GENERATED: chrome-lock-package
 
@@ -132,11 +132,11 @@ RUN rm -rf /var/lib/apt/lists/* \
         tzdata \
         /tmp/google-chrome-stable.deb /tmp/bubblewrap.deb \
     && test "$(dpkg-query --show --showformat='${Version}' google-chrome-stable)" \
-        = "158.0.8127.107-1" \
+        = "159.0.8154.58-1" \
     && test "$(dpkg-query --show --showformat='${Version}' apt)" \
-        = "3.2.1ubuntu0.1" \
+        = "3.2.2ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' libapt-pkg7.0)" \
-        = "3.2.1ubuntu0.1" \
+        = "3.2.2ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' libpcre2-8-0)" \
         = "10.46-1ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' libcurl3t64-gnutls)" \
@@ -154,13 +154,13 @@ RUN rm -rf /var/lib/apt/lists/* \
     && test "$(dpkg-query --show --showformat='${Version}' perl-base)" \
         = "5.40.1-7ubuntu0.5" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif1)" \
-        = "1.21.2-3ubuntu0.7" \
+        = "1.21.2-3ubuntu0.8" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif-plugin-aomdec)" \
-        = "1.21.2-3ubuntu0.7" \
+        = "1.21.2-3ubuntu0.8" \
     && test "$(dpkg-query --show --showformat='${Version}' libc6)" \
-        = "2.43-2ubuntu2.7" \
+        = "2.43-2ubuntu2.8" \
     && test "$(dpkg-query --show --showformat='${Version}' libc-bin)" \
-        = "2.43-2ubuntu2.7" \
+        = "2.43-2ubuntu2.8" \
     && test "$(dpkg-query --show --showformat='${Version}' libnss3)" \
         = "2:3.120-1ubuntu2.2" \
     && test "$(dpkg-query --show --showformat='${Version}' liblzma5)" \
@@ -175,7 +175,7 @@ RUN rm -rf /var/lib/apt/lists/* \
         = "0.12.0-0philly1" \
     && test "$(bwrap --version)" = "bubblewrap 0.12.0" \
     && test -z "$(dpkg --audit)" \
-    && test "$(google-chrome --product-version)" = "158.0.8127.107" \
+    && test "$(google-chrome --product-version)" = "159.0.8154.58" \
     && python3 -c 'import sys; assert sys.version_info >= (3, 13), sys.version' \
     && rm -f \
         /tmp/google-chrome-stable.deb /tmp/bubblewrap.deb \
@@ -244,7 +244,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && uv sync --project /app/etl --locked \
     && /app/.venv/bin/python -c \
         "import importlib.metadata as m, sys; assert sys.version_info >= (3, 13), sys.version; assert m.version('playwright') == '1.65.2'" \
-    && test "$(google-chrome --product-version)" = "158.0.8127.107" \
+    && test "$(google-chrome --product-version)" = "159.0.8154.58" \
     && test ! -e /ms-playwright \
     && test ! -e /root/.cache/ms-playwright
 
