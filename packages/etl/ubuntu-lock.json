@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "snapshot": "20261206T000000Z",
+  "snapshot": "20261214T000000Z",
   "packages": {
     "apt": {
-      "version": "3.2.1ubuntu0.1",
-      "filename": "pool/main/a/apt/apt_3.2.1ubuntu0.1_amd64.deb",
-      "sha256": "0de729b8fe0e1c67c04e8e8d5bd6e0420dbd47f75b93f0b71c8e740edc2d5ffc"
+      "version": "3.2.2ubuntu0.1",
+      "filename": "pool/main/a/apt/apt_3.2.2ubuntu0.1_amd64.deb",
+      "sha256": "16da819acc00712b3eaaac220673bcc8629818f2a73e4845238238532e45d176"
     },
     "ca-certificates": {
       "version": "20261130ubuntu0.26.04.1",
@@ -18,9 +18,9 @@
       "sha256": "74d46764b6b336d15682fb7d6203e6e1052be4ffb1ec371237989bab59fa829d"
     },
     "libapt-pkg7.0": {
-      "version": "3.2.1ubuntu0.1",
-      "filename": "pool/main/a/apt/libapt-pkg7.0_3.2.1ubuntu0.1_amd64.deb",
-      "sha256": "94e5d41303265b66af0f8c70ade18bfb77260ad286edee6c8045faddef82b94c"
+      "version": "3.2.2ubuntu0.1",
+      "filename": "pool/main/a/apt/libapt-pkg7.0_3.2.2ubuntu0.1_amd64.deb",
+      "sha256": "6df3ee476f64abc6be1a155f3ca7c803c1055e573b9c48f51a68de9ca1c15717"
     },
     "libbrotli1": {
       "version": "1.2.0-3ubuntu0.1",
@@ -28,14 +28,14 @@
       "sha256": "bedeef1cf3268f90338c411cdb0a45b224d0660fd2240f310f380316c8244606"
     },
     "libc-bin": {
-      "version": "2.43-2ubuntu2.7",
-      "filename": "pool/main/g/glibc/libc-bin_2.43-2ubuntu2.7_amd64.deb",
-      "sha256": "c0393ea4fa3c45cefe0351db369d3a4a459edc8045856f2e3612ca17e77b2797"
+      "version": "2.43-2ubuntu2.8",
+      "filename": "pool/main/g/glibc/libc-bin_2.43-2ubuntu2.8_amd64.deb",
+      "sha256": "f890c70313734279294846091b35cfe51d02a462795e86b7768b22535bb2defb"
     },
     "libc6": {
-      "version": "2.43-2ubuntu2.7",
-      "filename": "pool/main/g/glibc/libc6_2.43-2ubuntu2.7_amd64.deb",
-      "sha256": "be83aefc14597fba683031a520f303950a7338b95d74decbe625faa51c49933e"
+      "version": "2.43-2ubuntu2.8",
+      "filename": "pool/main/g/glibc/libc6_2.43-2ubuntu2.8_amd64.deb",
+      "sha256": "1e4e2e2194a5fb6261d733097117a9df7437211d14bbe05c573c1047ce2b549e"
     },
     "libcurl3t64-gnutls": {
       "version": "8.18.0-1ubuntu2.8",
@@ -43,14 +43,14 @@
       "sha256": "8db913e1fa5a694ca6ba7b828bd18c5204e6853ac07fe7ed9c6e1f94e3444d8e"
     },
     "libheif-plugin-aomdec": {
-      "version": "1.21.2-3ubuntu0.7",
-      "filename": "pool/main/libh/libheif/libheif-plugin-aomdec_1.21.2-3ubuntu0.7_amd64.deb",
-      "sha256": "68abba659a4af32d655e5ea6e70bda6d8b073152a67706834d4bde55af62b76d"
+      "version": "1.21.2-3ubuntu0.8",
+      "filename": "pool/main/libh/libheif/libheif-plugin-aomdec_1.21.2-3ubuntu0.8_amd64.deb",
+      "sha256": "dff54951937af159821c9e8ebf3634f8c93653dbb0446b0d04254e756f26905c"
     },
     "libheif1": {
-      "version": "1.21.2-3ubuntu0.7",
-      "filename": "pool/main/libh/libheif/libheif1_1.21.2-3ubuntu0.7_amd64.deb",
-      "sha256": "74fcf17bbb42df55ac0346c512e168aa4af37e6317bb8db9aea396686e97f15e"
+      "version": "1.21.2-3ubuntu0.8",
+      "filename": "pool/main/libh/libheif/libheif1_1.21.2-3ubuntu0.8_amd64.deb",
+      "sha256": "853f2f37dec47dbdee57a1752b532b79fb2875239a5b669cc9241cf34d3e32c4"
     },
     "liblzma5": {
       "version": "5.8.3-1ubuntu0.1",
@@ -105,11 +105,11 @@
   },
   "bootstrap": {
     "openssl": {
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261206T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
       "sha256": "293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd"
     },
     "ca-certificates": {
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261206T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
       "sha256": "58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a"
     }
   }
