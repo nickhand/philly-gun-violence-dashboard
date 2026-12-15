@@ -30,11 +30,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.5"
       - run: uv sync --project packages/etl --frozen --no-dev
-      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::985454606291:role/gha-ujs-deployer
           aws-region: us-east-1
@@ -54,7 +54,28 @@ jobs:
         run: |
           set -euo pipefail
           aws ecr get-login-password | docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com"
-          packages/etl/.venv/bin/python packages/etl/scripts/scan_deployed_scraper.py "${RUNNER_TEMP}/evidence" "${RUNNER_TEMP}/observation.json"
+          scan_deployed_scraper() {
+            packages/etl/.venv/bin/python packages/etl/scripts/scan_deployed_scraper.py "$1" "${RUNNER_TEMP}/observation.json"
+          }
+          evidence="${RUNNER_TEMP}/evidence"
+          scan_deployed_scraper "$evidence" || {
+            # The daily database can still be publishing at dispatch time.
+            # Retry only an explicit age rejection, never a finding or a bad scan.
+            status=$?
+            if [[ "$status" != 1 || -e "${RUNNER_TEMP}/observation.json" ]]; then
+              exit "$status"
+            fi
+            jq -se '
+              length == 1 and (.[0] |
+                .schema_version == 1 and .verified == false and .status == "failed" and
+                (.message | contains("scanner exit status 1;") and
+                  contains("failed to load vulnerability db: the vulnerability database was built") and
+                  contains("max allowed age is 1 day")))
+            ' "$evidence/FAILED.json" >/dev/null
+            echo 'Grype database exceeded 24 hours. Retrying once in 20 minutes with a fresh database and release pointer.'
+            sleep 1200
+            scan_deployed_scraper "$evidence/retry"
+          }
       - name: Record incomplete coverage
         if: steps.scan.outcome == 'failure'
         run: |

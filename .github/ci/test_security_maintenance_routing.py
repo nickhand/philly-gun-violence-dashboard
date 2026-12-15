@@ -51,6 +51,61 @@ def run_cadence(event, ref, *, created="2026-11-05T07:17:02Z", full=False):
 
 
 class SecurityMaintenanceRoutingTests(unittest.TestCase):
+    def test_daily_monitor_retries_only_an_expired_grype_database_once(self):
+        source = (WORKFLOWS / "deployed-scraper-audit.yml").read_text()
+        step = source.split("        id: scan\n", 1)[1].split("      - name:", 1)[0]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        # Exercise the workflow's real guard against the December 14 failure.
+        stale = (
+            "Grype vulnerability report has an invalid size; scanner exit status 1; "
+            'stderr tail: "[0002] ERROR failed to load vulnerability db: the vulnerability '
+            'database was built 1 day ago (max allowed age is 1 day)\\n"'
+        )
+        setup = """
+        aws() { :; }
+        docker() { :; }
+        sleep() { echo "wait $1"; }
+        simulate_scan() {
+          echo "scan ${2##*/}"
+          if [[ "$2" == */retry ]]; then return "$RETRY"; fi
+          mkdir "$2"
+          printf '%s' "$FAILURE" > "$2/FAILED.json"
+          return "$FIRST"
+        }
+        """
+        script = script.replace("packages/etl/.venv/bin/python ", "simulate_scan ")
+        failed = {"schema_version": 1, "status": "failed", "verified": False, "message": stale}
+        for first, evidence, retry, success, retried in [
+            (0, {}, 1, True, False),
+            (1, failed, 0, True, True),
+            (1, failed, 1, False, True),
+            (1, {**failed, "message": "Verified image scan blocked release"}, 0, False, False),
+            (1, {**failed, "verified": True}, 0, False, False),
+            (1, {}, 0, False, False),
+            (137, failed, 0, False, False),
+        ]:
+            with (
+                self.subTest(first=first, evidence=evidence, retry=retry),
+                tempfile.TemporaryDirectory() as temp,
+            ):
+                result = subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-c", setup + script],
+                    env={
+                        "PATH": os.defpath,
+                        "RUNNER_TEMP": temp,
+                        "AWS_ACCOUNT_ID": "123456789012",
+                        "FIRST": str(first),
+                        "RETRY": str(retry),
+                        "FAILURE": json.dumps(evidence),
+                    },
+                    text=True,
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                self.assertEqual(result.stdout.count("scan evidence"), 1)
+                self.assertEqual(result.stdout.count("wait 1200"), int(retried))
+                self.assertEqual(result.stdout.count("scan retry"), int(retried))
+
     def test_dispatch_calendar_and_manual_override(self):
         main = "refs/heads/main"
         dispatch = "workflow_dispatch"
