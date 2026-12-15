@@ -130,6 +130,26 @@ class ScraperBuildRetryTests(unittest.TestCase):
             )
         )
 
+    def test_mirror_list_archive_503_is_retried_but_mixed_errors_are_not(self) -> None:
+        output = (
+            "#19 117.8 E: Failed to fetch mirror+file:/etc/apt/ubuntu-20261204T000000Z.mirrors/"
+            "pool/main/g/glibc/libc6-dev_2.43-2ubuntu2.7_amd64.deb  503  Service Unavailable "
+            "[IP: 185.125.189.36 443]\n"
+            "#19 117.8 E: Unable to fetch some archives, maybe run apt update?\n"
+            '#19 ERROR: process "/bin/sh -c apt-get install build-essential" '
+            "did not complete successfully: exit code: 100\n"
+        )
+        code, runner, sleeper = self.run_attempts((1, output), (0, "done"))
+        self.assertEqual(code, 0)
+        self.assertEqual(runner.call_count, 2)
+        sleeper.assert_called_once_with(20)
+        self.assertFalse(BUILD.transient_download_failure(output + "E: Hash Sum mismatch\n"))
+        self.assertFalse(
+            BUILD.transient_download_failure(
+                output.replace("503  Service Unavailable", "404 Not Found")
+            )
+        )
+
     def test_ecr_manifest_rate_limit_is_retried_without_changing_the_image(self) -> None:
         # The two error lines emitted by the October 16 security workflow.
         detail = (
