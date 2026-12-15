@@ -45,8 +45,11 @@ def transient_download_failure(output: str) -> bool:
     errors = [line for line in output.splitlines() if re.search(r"(?:^|\s)(?:ERROR:|E:)", line)]
     if not errors:
         return False
+    # APT reports the mirror list URI when the selected HTTP mirrors fail.
     apt_transient = any(
-        "E: Failed to fetch http" in line and _HTTP_TRANSIENT.search(line) for line in errors
+        re.search(r"E: Failed to fetch (?:https?://|mirror\+file:/etc/apt/)", line)
+        and _HTTP_TRANSIENT.search(line)
+        for line in errors
     )
     for line in errors:
         if _DIGEST_MISMATCH.search(line):
