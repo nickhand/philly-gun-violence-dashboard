@@ -136,9 +136,11 @@ def verify_probe(task, interfaces, messages, config, role):
     )
     require(len(task["containers"]) == 1, "Unexpected probe containers")
     container = task["containers"][0]
+    task_id = task.get("taskArn", "unknown").rsplit("/", 1)[-1]
     require(
         container["name"] == config.ecs_container_name and container.get("exitCode") == 0,
-        "Probe container failed",
+        f"Deployment {role} probe failed in task {task_id} "
+        f"(exit code {container.get('exitCode')}). See {role}-logs.json in the release evidence.",
     )
     require(
         container["image"] == config.ecs_expected_image_uri

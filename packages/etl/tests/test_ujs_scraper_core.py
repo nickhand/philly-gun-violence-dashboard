@@ -1,7 +1,7 @@
 """Tests for scraper outcome semantics around parser drift."""
 
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
@@ -9,6 +9,7 @@ from etl.courts.scraper import classifier, core
 from etl.courts.scraper.classifier import Classification, ClassificationResult
 from etl.courts.scraper.core import RetryableScrapeError, UJSPortalScraper
 from etl.courts.scraper.net_observer import NetworkObserver
+from etl.courts.scraper.origin_policy import PortalOriginPolicyError
 
 
 class FakePage:
@@ -93,6 +94,104 @@ def test_browser_launch_uses_system_chrome_with_fargate_sandbox_contract(
     assert context.route.call_args.args[0] == "**/*"
     context.route_web_socket.assert_called_once()
     assert context.route_web_socket.call_args.args[0] == "**/*"
+
+
+@pytest.fixture
+def landing_page(monkeypatch: pytest.MonkeyPatch) -> tuple[MagicMock, MagicMock]:
+    manager = MagicMock()
+    page = manager.start().chromium.launch().new_context().new_page()
+    page.url = core.PORTAL_URL
+    page.title.return_value = "Case Search"
+    page.content.return_value = "<html>Case Search</html>"
+    page.goto.return_value.status = 200
+    page.goto.return_value.headers = {}
+    page.wait_for_selector.side_effect = [core.PlaywrightTimeoutError("form"), object()]
+    monkeypatch.setattr(core, "sync_playwright", MagicMock(return_value=manager))
+    sleep = MagicMock()
+    monkeypatch.setattr(core.time, "sleep", sleep)
+    return page, sleep
+
+
+@pytest.mark.parametrize("status", [200, 502, 503, 504])
+def test_probe_reloads_only_the_landing_page_after_a_selector_timeout(
+    landing_page: tuple[MagicMock, MagicMock], status: int
+) -> None:
+    page, sleep = landing_page
+    page.goto.return_value.status = status
+    with UJSPortalScraper(max_attempts=1, retry_landing_timeout=True) as scraper:
+        assert scraper.page is page
+        assert (
+            page.goto.call_args_list
+            == [call(core.PORTAL_URL, wait_until="domcontentloaded", timeout=30_000)] * 2
+        )
+        sleep.assert_called_once_with(15)
+        page.select_option.assert_called_once_with(core.SEARCH_BY_DROPDOWN, label="Incident Number")
+        page.click.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "worker",
+        "denied",
+        "limited",
+        "retry_after",
+        "interstitial",
+        "redirect",
+        "login",
+        "blocked_js",
+    ],
+)
+def test_form_timeout_does_not_retry_an_ordinary_worker_or_restricted_page(
+    landing_page: tuple[MagicMock, MagicMock], condition: str
+) -> None:
+    page, sleep = landing_page
+    scraper = UJSPortalScraper(retry_landing_timeout=condition != "worker")
+    if condition == "denied":
+        page.goto.return_value.status = 403
+    elif condition == "limited":
+        page.goto.return_value.status = 429
+    elif condition == "retry_after":
+        page.goto.return_value.status = 503
+        page.goto.return_value.headers = {"retry-after": "120"}
+    elif condition == "interstitial":
+        page.content.return_value = "Access Denied"
+    elif condition == "redirect":
+        page.url = core.PORTAL_BASE_URL + "/Maintenance"
+    elif condition == "login":
+        page.title.return_value = "Log in"
+    elif condition == "blocked_js":
+        scraper._net_observer.status_histogram[403] = 1
+    with pytest.raises(core.PlaywrightTimeoutError, match="form"):
+        scraper._ensure_page()
+    assert scraper.page is None
+    page.goto.assert_called_once()
+    page.select_option.assert_not_called()
+    sleep.assert_not_called()
+
+
+def test_repeated_form_timeout_still_fails_the_probe(
+    landing_page: tuple[MagicMock, MagicMock],
+) -> None:
+    page, sleep = landing_page
+    page.wait_for_selector.side_effect = core.PlaywrightTimeoutError("form")
+    with pytest.raises(core.PlaywrightTimeoutError, match="form"):
+        UJSPortalScraper(retry_landing_timeout=True)._ensure_page()
+    assert page.goto.call_count == 2
+    sleep.assert_called_once_with(15)
+    page.select_option.assert_not_called()
+    page.close.assert_called_once()
+
+
+def test_probe_never_retries_a_portal_origin_violation(
+    landing_page: tuple[MagicMock, MagicMock],
+) -> None:
+    page, sleep = landing_page
+    page.url = "https://example.org/CaseSearch"
+    with pytest.raises(PortalOriginPolicyError):
+        UJSPortalScraper(retry_landing_timeout=True)._ensure_page()
+    page.goto.assert_called_once()
+    sleep.assert_not_called()
 
 
 def test_parse_results_accepts_fixture_rows() -> None:

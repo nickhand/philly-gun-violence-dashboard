@@ -487,7 +487,7 @@ def run_fargate_smoke() -> None:
     _assert_dispatch_secret_absent()
     _assert_fargate_metadata()
 
-    with UJSPortalScraper(max_attempts=1, errors="raise") as scraper:
+    with UJSPortalScraper(max_attempts=1, errors="raise", retry_landing_timeout=True) as scraper:
         page = scraper.page
         if page is None:
             raise FargateSmokeError("UJS portal browser did not create a page")
