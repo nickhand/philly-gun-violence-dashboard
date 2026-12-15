@@ -2,10 +2,7 @@
 import { computed, onBeforeUnmount, ref } from "vue";
 
 import { BOUNDARY_OVERLAYS } from "~/utils/mapOverlays";
-import {
-  createShootingDownload,
-  type ShootingDownloadOptions,
-} from "~/utils/shootingDownloads";
+import type { ShootingDownloadOptions } from "~/utils/shootingDownloads";
 import type { ShootingRow } from "~/utils/shootingRecords";
 import { track } from "~/utils/analytics";
 
@@ -144,15 +141,18 @@ async function download(): Promise<void> {
   const id = ++preparationId;
   const controller = new AbortController();
   preparationController = controller;
-  let timedOut = false;
   preparationTimer = setTimeout(() => {
     if (id !== preparationId) return;
-    timedOut = true;
-    controller.abort();
+    // A pending module import cannot be aborted. Invalidate it immediately.
+    cancelPreparation();
+    errorReason.value = "timeout";
+    state.value = "error";
   }, DOWNLOAD_TIMEOUT_MS);
   state.value = "working";
   errorReason.value = null;
   try {
+    const { createShootingDownload } = await import("~/utils/shootingDownloads");
+    if (id !== preparationId) return;
     const file = await createShootingDownload(
       props.apiBaseUrl,
       props.filteredRows,
@@ -165,16 +165,6 @@ async function download(): Promise<void> {
       { signal: controller.signal },
     );
     if (id !== preparationId) return;
-    if (controller.signal.aborted) {
-      finishPreparation(id);
-      if (timedOut) {
-        errorReason.value = "timeout";
-        state.value = "error";
-      } else {
-        state.value = "idle";
-      }
-      return;
-    }
     if (!dialog.value?.open) {
       finishPreparation(id);
       state.value = "idle";
@@ -197,10 +187,7 @@ async function download(): Promise<void> {
       controller.signal.aborted ||
       (error as { name?: string } | null)?.name === "AbortError";
     finishPreparation(id);
-    if (timedOut) {
-      errorReason.value = "timeout";
-      state.value = "error";
-    } else if (!aborted) {
+    if (!aborted) {
       errorReason.value = "failed";
       state.value = "error";
     } else {

@@ -473,11 +473,30 @@ describe("legacy data downloads", () => {
     ).toBe("police-districts");
 
     releaseFetch(jsonResponse(boundary));
-    await flushPromises();
-
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:pending-download");
     expect(dialog.attributes("open")).toBeUndefined();
+  });
+
+  it("does not start an export cancelled while its code is loading", async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const wrapper = mount(DashboardDownloadPanel, {
+      props: {
+        allRows: shootingRows as ShootingRow[],
+        apiBaseUrl: "https://api.example.test",
+        filteredRows: shootingRows as ShootingRow[],
+      },
+      global: { components: { CivicIcon } },
+    });
+
+    await wrapper.get(".civic-dashboard-download__trigger").trigger("click");
+    await wrapper.get("#dashboard-download-aggregate").setValue("police-districts");
+    const submitted = wrapper.get("form").trigger("submit");
+    wrapper.unmount();
+    await submitted;
+    await vi.dynamicImportSettled();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("aborts cancellation and ignores a late download response", async () => {
@@ -518,7 +537,7 @@ describe("legacy data downloads", () => {
       .get("#dashboard-download-aggregate")
       .setValue("police-districts");
     await wrapper.get("form").trigger("submit");
-    expect(requestSignal?.aborted).toBe(false);
+    await vi.waitFor(() => expect(requestSignal?.aborted).toBe(false));
 
     await wrapper.get(".civic-dashboard-download__cancel").trigger("click");
     expect(requestSignal?.aborted).toBe(true);
@@ -563,6 +582,7 @@ describe("legacy data downloads", () => {
       .get("#dashboard-download-aggregate")
       .setValue("police-districts");
     await wrapper.get("form").trigger("submit");
+    await vi.waitFor(() => expect(requestSignal?.aborted).toBe(false));
     wrapper.unmount();
     expect(requestSignal?.aborted).toBe(true);
 

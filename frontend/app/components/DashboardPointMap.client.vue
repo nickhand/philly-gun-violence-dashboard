@@ -1141,11 +1141,18 @@ async function initializeMap(currentLoadId: number): Promise<void> {
 
   try {
     await import("maplibre-gl/dist/maplibre-gl.css");
-    const maplibregl = await import("maplibre-gl");
-    maplibregl.setWorkerUrl(mapWorkerUrl);
+    const {
+      AttributionControl,
+      Map: MapLibre,
+      NavigationControl,
+      Popup,
+      ScaleControl,
+      setWorkerUrl,
+    } = await import("maplibre-gl");
+    setWorkerUrl(mapWorkerUrl);
     if (currentLoadId !== loadId || !mapContainer.value) return;
 
-    const instance = new maplibregl.Map({
+    const instance = new MapLibre({
       container: mapContainer.value,
       style: mapStyle as StyleSpecification,
       center: props.initialView.center,
@@ -1200,7 +1207,7 @@ async function initializeMap(currentLoadId: number): Promise<void> {
     const mapState: ActiveMap = {
       cleanupAttribution: () => {},
       cleanupInteractions: () => {},
-      createPopup: (options) => new maplibregl.Popup(options),
+      createPopup: (options) => new Popup(options),
       instance,
       onDataLoading,
       onIdle,
@@ -1216,13 +1223,13 @@ async function initializeMap(currentLoadId: number): Promise<void> {
     instance.on("idle", onIdle);
 
     instance.addControl(
-      new maplibregl.NavigationControl({ showCompass: false }),
+      new NavigationControl({ showCompass: false }),
       "top-right",
     );
     instance.addControl(new HomeControl(), "top-right");
-    instance.addControl(new maplibregl.ScaleControl(), "bottom-left");
+    instance.addControl(new ScaleControl(), "bottom-left");
     let compactAttribution = shouldCompactAttribution();
-    let attributionControl = new maplibregl.AttributionControl({
+    let attributionControl = new AttributionControl({
       compact: compactAttribution,
     });
     instance.addControl(
@@ -1237,7 +1244,7 @@ async function initializeMap(currentLoadId: number): Promise<void> {
 
       instance.removeControl(attributionControl);
       compactAttribution = shouldBeCompact;
-      attributionControl = new maplibregl.AttributionControl({
+      attributionControl = new AttributionControl({
         compact: compactAttribution,
       });
       instance.addControl(attributionControl, "bottom-right");
@@ -1364,14 +1371,14 @@ async function initializeMap(currentLoadId: number): Promise<void> {
             },
           });
           const pointLayerId = "shooting-record-points";
-          let hoverPopup: InstanceType<typeof maplibregl.Popup> | null = null;
+          let hoverPopup: InstanceType<typeof Popup> | null = null;
           const popupAt = (
             event: MapLayerMouseEvent,
             pinned: boolean,
-          ): InstanceType<typeof maplibregl.Popup> | null => {
+          ): InstanceType<typeof Popup> | null => {
             const record = readSelectedRecord(event);
             if (!record) return null;
-            return new maplibregl.Popup({
+            return new Popup({
               className: pinned
                 ? "civic-dashboard-point-popup civic-dashboard-point-popup--pinned"
                 : "civic-dashboard-point-popup",
