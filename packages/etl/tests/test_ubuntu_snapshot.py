@@ -64,6 +64,20 @@ def test_snapshot_downgrade_and_future_snapshot_are_refused(tmp_path):
             updater.resolve({"snapshot": "20261115T000000Z"}, snapshot, tmp_path / "keyring")
 
 
+def test_routine_snapshot_never_rolls_back_an_intraday_security_fix(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    current = "20261218T180000Z"
+    now = datetime(2026, 12, 19, 8, 47, tzinfo=UTC)
+    assert updater.scheduled_snapshot(current, now) == current
+    assert updater.scheduled_snapshot(current, now.replace(day=21)) == "20261220T000000Z"
+    timestamp = datetime.now(UTC)
+    today = timestamp.strftime("%Y%m%dT000000Z")
+    yesterday = (timestamp - timedelta(days=1)).strftime("%Y%m%dT000000Z")
+    with pytest.raises(ValueError, match="Snapshot downgrade refused"):
+        updater.resolve({"snapshot": today}, yesterday, tmp_path / "keyring")
+
+
 def test_render_keeps_chrome_and_bubblewrap_pins(tmp_path):
     old = json.loads((ROOT / updater.LOCK).read_text())
     new = json.loads(json.dumps(old))
