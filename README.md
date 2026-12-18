@@ -137,6 +137,9 @@ frontend/                    Nuxt frontend application and civic UI layer
 
 Dependabot batches routine minor/patch updates weekly and merges eligible changes
 after protected CI checks pass. Ordinary major upgrades are deferred.
+The daily court scraper scan groups findings in one issue per deployed image.
+New critical or unclassified advisories and overdue scans alert the maintainer.
+Review unassigned high findings during weekly maintenance.
 See [the maintenance policy](docs/dependency-maintenance.md) for grouping,
 security exceptions, automatic merge safeguards, and deployment boundaries.
 

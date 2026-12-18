@@ -223,16 +223,19 @@ of Ubuntu 26.04 LTS, which ECR scanning supports. APT selects package versions
 and hashes from the signed Ubuntu snapshot. It downloads matching packages from
 the Ubuntu archive first and falls back to the snapshot for superseded versions.
 See [ubuntu-lock.json](ubuntu-lock.json) for the current snapshot, exact package
-versions and authenticated checksums. The December 14 refresh includes the
-glibc and D-Bus updates required alongside Chrome 159. Test these together
-because the release scan checks both the browser and the operating system.
+versions and authenticated checksums. The December 18 refresh pins both
+`login.defs` and `passwd` from the shadow source package and includes the
+[Ubuntu Perl fixes](https://ubuntu.com/security/notices/USN-9884-1). Test these
+alongside Chrome and the Node runtime bundled with Playwright. An ECR result
+can block promotion even after the local image scan passes. A same-day signed
+snapshot can supply a security fix ahead of the weekly refresh.
 
 Earlier ECR findings led to the following package checks. The November 15
 snapshot pinned
 `apt=3.2.1ubuntu0.1`, `libapt-pkg7.0=3.2.1ubuntu0.1`, and
 `libpcre2-8-0=10.46-1ubuntu0.1`. See [USN-8996-1](https://ubuntu.com/security/notices/USN-8996-1)
 and [USN-8974-1](https://ubuntu.com/security/notices/USN-8974-1).
-The image build and SBOM gate assert `libcurl3t64-gnutls=8.18.0-1ubuntu2.8`,
+The image build and SBOM gate assert `libcurl3t64-gnutls=8.18.0-1ubuntu2.9`,
 `libx11-6=2:1.8.13-1ubuntu0.1`, `librsvg2-2=2.61.3+dfsg-3ubuntu0.1`,
 `libpng16-16t64=1.6.57-1ubuntu0.1`, and `libaom3=3.13.1-2ubuntu0.1`.
 These cover the ECR release blockers [CVE-2026-92392](https://ubuntu.com/security/CVE-2026-92392),

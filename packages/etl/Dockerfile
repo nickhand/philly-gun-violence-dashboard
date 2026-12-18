@@ -4,7 +4,7 @@
 FROM docker.io/library/ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c AS ubuntu-base
 
 # Use one reviewed snapshot for both the build tools and the runtime packages.
-ARG UBUNTU_SNAPSHOT=20261218T000000Z
+ARG UBUNTU_SNAPSHOT=20261218T180000Z
 
 # The minimal Ubuntu base intentionally omits CA roots, but apt snapshots use
 # HTTPS. Bootstrap the two artifacts whose hashes were verified in
@@ -40,7 +40,7 @@ RUN sed -i \
 # Only the dated snapshot can supply indexes. For the .debs named and hashed
 # in those indexes, try the main archive first, then the snapshot for versions
 # the archive no longer carries. APT mirror metadata follows a literal tab.
-RUN test "$UBUNTU_SNAPSHOT" = "20261218T000000Z" \
+RUN test "$UBUNTU_SNAPSHOT" = "20261218T180000Z" \
     && printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\nhttps://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n' \
         "$UBUNTU_SNAPSHOT" > "/etc/apt/ubuntu-${UBUNTU_SNAPSHOT}.mirrors" \
     && printf '%s\n' \
@@ -141,7 +141,7 @@ RUN rm -rf /var/lib/apt/lists/* \
     && test "$(dpkg-query --show --showformat='${Version}' libpcre2-8-0)" \
         = "10.46-1ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' libcurl3t64-gnutls)" \
-        = "8.18.0-1ubuntu2.8" \
+        = "8.18.0-1ubuntu2.9" \
     && test "$(dpkg-query --show --showformat='${Version}' libx11-6)" \
         = "2:1.8.13-1ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' librsvg2-2)" \
@@ -157,7 +157,7 @@ RUN rm -rf /var/lib/apt/lists/* \
     && test "$(dpkg-query --show --showformat='${Version}' passwd)" \
         = "1:4.17.4-2ubuntu3.2" \
     && test "$(dpkg-query --show --showformat='${Version}' perl-base)" \
-        = "5.40.1-7ubuntu0.6" \
+        = "5.40.1-7ubuntu0.7" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif1)" \
         = "1.21.2-3ubuntu0.8" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif-plugin-aomdec)" \

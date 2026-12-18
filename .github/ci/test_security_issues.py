@@ -46,6 +46,7 @@ class Lifecycle(unittest.TestCase):
     def setUp(self):
         self.issues = []
         self.writes = []
+        self.comments = []
         self.enterContext(patch.dict(os.environ, SECURITY_MAINTAINER="maintainer"))
         self.enterContext(patch.object(MONITOR, "github", self.github))
         self.enterContext(
@@ -56,10 +57,17 @@ class Lifecycle(unittest.TestCase):
         if path.startswith("issues?"):
             self.assertTrue(pages)
             return [[], copy.deepcopy(self.issues)]
+        if "/comments?" in path:
+            self.assertTrue(pages)
+            return [[], copy.deepcopy(self.comments)]
         self.writes.append((method, path))
         if "assignees" in body:
             body = body | {"assignees": [{"login": name} for name in body["assignees"]]}
         if method == "POST":
+            if path.endswith("/comments"):
+                self.comments.append(body | {"user": {"id": MONITOR.BOT_ID}})
+                return self.comments[-1]
+            self.assertEqual(path, "issues")
             self.issues.append(
                 dict(
                     body,
@@ -74,12 +82,23 @@ class Lifecycle(unittest.TestCase):
             number = int(path.split("/")[1])
             self.issues[number - 1].update(body)
 
-    def test_one_issue_per_package_stays_quiet_updates_closes_and_reopens(self):
+    def scan(self, data):
+        return MONITOR.reconcile(
+            "deployed", MONITOR.deployed_reports(data, NOW), close_missing=True
+        )
+
+    def test_one_issue_per_image_stays_quiet_updates_closes_and_reopens(self):
         data = observation()
+        data["findings"][1]["severity"] = "Critical"
+        data["findings"].append(data["findings"][0] | {"package": "also-affected"})
         reports = MONITOR.deployed_reports(data, NOW)
         self.assertEqual(len(reports), 1)
         MONITOR.reconcile("deployed", reports, close_missing=True)
         issue = self.issues[0]
+        self.assertIn("2 advisories across 2 packages (1 critical, 1 high)", issue["body"])
+        self.assertIn("also-affected", issue["body"])
+        self.assertIn("patched-package", issue["body"])
+        self.assertLess(issue["body"].index("CVE-2026-0002"), issue["body"].index("CVE-2026-0001"))
         self.assertEqual(issue["body"].count("CVE-2026-0001"), 1)
         self.assertIn("CVE-2026-0002", issue["body"])
         self.assertEqual(issue["assignees"], [{"login": "maintainer"}])
@@ -99,14 +118,101 @@ class Lifecycle(unittest.TestCase):
         )
         self.assertEqual(issue["state"], "open")
         self.assertEqual(len(self.issues), 1)
+        self.assertFalse(self.comments)
 
-    def test_registry_findings_share_package_issue_and_show_scan_date(self):
+    def test_high_only_stays_unassigned_until_first_urgent_finding(self):
+        data = observation()
+        self.assertEqual(self.scan(data), [1])
+        self.assertNotIn("assignees", self.issues[0])
+        self.issues[0]["assignees"] = [{"login": "other"}]
+        data["findings"][0]["severity"] = "Critical"
+        self.scan(data)
+        self.assertEqual(self.issues[0]["assignees"], [{"login": "maintainer"}, {"login": "other"}])
+        self.assertEqual(self.writes, [("POST", "issues"), ("PATCH", "issues/1")])
+        self.assertFalse(self.comments)
+        self.scan(data)
+        self.assertEqual(len(self.writes), 2)
+
+    def test_one_mention_for_new_critical_advisories_even_after_a_failed_patch(self):
+        data = observation()
+        data["findings"][0]["severity"] = "Unknown"
+        self.scan(data)
+        self.assertEqual(self.issues[0]["assignees"], [{"login": "maintainer"}])
+        data["findings"][0]["severity"] = "Critical"
+        data["findings"][1]["severity"] = "Critical"
+
+        def fail_update(path, **kwargs):
+            if kwargs.get("method") == "PATCH":
+                raise RuntimeError("write failed after notification")
+            return self.github(path, **kwargs)
+
+        with patch.object(MONITOR, "github", fail_update), self.assertRaises(RuntimeError):
+            self.scan(data)
+        self.scan(data)
+        self.assertEqual(len(self.comments), 1)
+        self.assertIn("@maintainer", self.comments[0]["body"])
+        self.assertIn("CVE-2026-0001", self.comments[0]["body"])
+        self.assertIn("CVE-2026-0002", self.comments[0]["body"])
+        data["findings"].append(data["findings"][0] | {"package": "second-package"})
+        data["findings"][1]["fixed_versions"] = ["1.4"]
+        self.scan(data)
+        self.assertIn("second-package", self.issues[0]["body"])
+        self.assertIn("1.4", self.issues[0]["body"])
+        self.scan(data | {"findings": data["findings"][:1]})
+        self.assertEqual(len(self.comments), 1)
+
+    def test_rollover_publishes_before_retiring_old_package_and_release_issues(self):
+        data = observation()
+        self.scan(data)
+        # A legacy per-package key sorts before the new release key.
+        self.issues[0]["body"] = "<!-- philly-security:v1:deployed:0000 -->\nOld package finding"
+        self.writes.clear()
+        self.assertEqual(self.scan(data), [2])
+        self.assertEqual(self.writes, [("POST", "issues"), ("PATCH", "issues/1")])
+        changed = data | {"image": "registry/repo@sha256:" + "4" * 64}
+        self.assertEqual(self.scan(changed), [3])
+        self.assertEqual([i["state"] for i in self.issues], ["closed", "closed", "open"])
+        self.assertEqual(self.scan(changed | {"findings": []}), [])
+        self.assertEqual([i["state"] for i in self.issues], ["closed"] * 3)
+
+    def test_failure_to_publish_replacement_preserves_the_old_report(self):
+        self.scan(observation())
+
+        def refuse_create(path, **kwargs):
+            if path == "issues" and kwargs.get("method") == "POST":
+                raise RuntimeError("creation failed")
+            return self.github(path, **kwargs)
+
+        with patch.object(MONITOR, "github", refuse_create), self.assertRaises(RuntimeError):
+            self.scan(observation() | {"image": "registry/repo@sha256:" + "5" * 64})
+        self.assertEqual(self.writes, [("POST", "issues")])
+        self.assertEqual(self.issues[0]["state"], "open")
+
+    def test_oversized_report_retains_critical_signal_and_evidence(self):
+        data = observation()
+        finding = data["findings"][0] | {"severity": "Critical", "package": "x" * 60_000}
+        self.scan(data | {"findings": [finding]})
+        self.assertLess(len(self.issues[0]["body"]), 65_536)
+        self.assertIn("scan artifact", self.issues[0]["body"])
+        self.assertIn("Run evidence", self.issues[0]["body"])
+        self.assertEqual(self.issues[0]["assignees"], [{"login": "maintainer"}])
+        self.scan(data | {"findings": [finding]})
+        self.assertFalse(self.comments)
+
+    def test_missing_scan_coverage_still_assigns_immediately(self):
+        MONITOR.reconcile("coverage", {"active": ("Overdue", "Scan missing")})
+        self.assertEqual(self.issues[0]["assignees"], [{"login": "maintainer"}])
+        MONITOR.reconcile("coverage", {"active": None})
+        self.assertEqual(self.issues[0]["state"], "closed")
+
+    def test_registry_findings_share_advisory_and_show_scan_date(self):
         data = observation()
         data["ecr"] = {"scan_completed_at": (NOW - timedelta(days=2)).isoformat()}
         data["findings"].append(data["findings"][0] | {"component": "ecr"})
         reports = MONITOR.deployed_reports(data, NOW)
         self.assertEqual(len(reports), 1)
         self.assertIn("ECR scan of 2026-11-03", next(iter(reports.values()))[1])
+        self.assertEqual(next(iter(reports.values()))[1].count("CVE-2026-0001"), 1)
         data["ecr"]["scan_completed_at"] = (NOW + timedelta(days=1)).isoformat()
         with self.assertRaisesRegex(ValueError, "ECR scan time"):
             MONITOR.deployed_reports(data, NOW)

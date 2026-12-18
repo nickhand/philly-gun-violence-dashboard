@@ -189,12 +189,16 @@ def check(root: Path, lock: dict[str, Any]) -> None:
         ) in source
 
 
+def scheduled_snapshot(current: str, now: datetime) -> str:
+    # An emergency update can be newer than yesterday's routine archive cut.
+    # Recheck that signed snapshot until the normal schedule catches up.
+    return max(current, (now - timedelta(days=1)).strftime("%Y%m%dT000000Z"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("check", "update"))
-    parser.add_argument(
-        "--snapshot", default=(datetime.now(UTC) - timedelta(days=1)).strftime("%Y%m%dT000000Z")
-    )
+    parser.add_argument("--snapshot")
     parser.add_argument(
         "--keyring", type=Path, default=Path("/usr/share/keyrings/ubuntu-archive-keyring.gpg")
     )
@@ -203,7 +207,10 @@ def main() -> None:
     check(ROOT, old)
     if args.command == "check":
         return
-    new = resolve(old, args.snapshot, args.keyring)
+    snapshot = args.snapshot
+    if snapshot is None:
+        snapshot = scheduled_snapshot(old["snapshot"], datetime.now(UTC))
+    new = resolve(old, snapshot, args.keyring)
     for path in CONSUMERS:
         target = ROOT / path
         target.write_text(render(target.read_text(), old, new))

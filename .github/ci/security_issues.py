@@ -8,7 +8,7 @@ import json
 import os
 import re
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from pathlib import Path
@@ -17,6 +17,8 @@ BOT = "github-actions[bot]"
 BOT_ID = 41898282
 COVERAGE_LIMIT = timedelta(hours=48)
 AUDIT_WORKFLOW = "security-quality.yml"
+SEVERITIES = ("Critical", "Unknown", "High")
+URGENT = {"Critical", "Unknown"}
 
 
 def github(path, *, method="GET", body=None, pages=False):
@@ -60,7 +62,9 @@ def deployed_reports(observation, now):
     observed = datetime.fromisoformat(observation["observed_at"])
     if observed.tzinfo is None or not now - timedelta(hours=2) <= observed <= now:
         raise ValueError("Expired or future deployed image observation")
-    packages = defaultdict(set)
+    advisories = defaultdict(set)
+    priority = {}
+    packages = set()
     for finding in observation["findings"]:
         package, version, component, advisory, severity = (
             single_line(finding[field])
@@ -69,7 +73,7 @@ def deployed_reports(observation, now):
         fixes = finding["fixed_versions"]
         if (
             component not in {"image", "chrome", "ecr"}
-            or severity not in {"Critical", "High", "Unknown"}
+            or severity not in SEVERITIES
             or not isinstance(fixes, list)
         ):
             raise ValueError("Invalid component, severity or fixed versions in deployed scan")
@@ -78,33 +82,79 @@ def deployed_reports(observation, now):
             if completed.tzinfo is None or completed > observed:
                 raise ValueError("Invalid ECR scan time")
             component = f"ECR scan of {completed.date().isoformat()}"
-        fixed = ", ".join(sorted({single_line(v) for v in fixes})) or "no fix listed"
-        packages[package].add(
-            f"- {severity} `{advisory}` in `{version}` ({component}), fix: `{fixed}`"
+        packages.add(package)
+        versions = ", ".join(sorted({single_line(v) for v in fixes}))
+        fixed = f"fixed in `{versions}`" if versions else "no fix listed"
+        # One advisory can cover several binaries or appear in multiple scanners.
+        priority[advisory] = min(
+            priority.get(advisory, len(SEVERITIES)), SEVERITIES.index(severity)
         )
-    reports = {}
-    for package, rows in packages.items():
-        details = (
-            f"The deployed courts scraper contains affected package `{package}`. "
-            "Review the advisories and available fixes. A clean scan of the active image "
-            "will close this issue.\n\n"
-            f"Image: `{observation['image']}`\n\n"
-        )
-        ordered = sorted(rows)
-        # Leave room under GitHub's issue-body size limit for the evidence link.
-        shown = []
-        size = len(details)
-        for row in ordered:
-            if size + len(row) > 60_000:
-                break
-            shown.append(row)
-            size += len(row) + 1
-        details += "\n".join(shown)
-        if len(shown) < len(ordered):
-            details += f"\n\nSee the scan artifact for all {len(ordered)} findings."
-        key = hashlib.sha256(package.encode()).hexdigest()
-        reports[key] = (f"Deployed scraper security: {package}", details)
-    return reports
+        advisories[advisory].add(f"  - `{package}` `{version}` ({component}, {severity}), {fixed}")
+    if not advisories:
+        return {}
+
+    digest = observation["image"].split("@sha256:")[1]
+    counts = Counter(SEVERITIES[index] for index in priority.values())
+    summary = ", ".join(f"{counts[s]} {s.lower()}" for s in SEVERITIES if counts[s])
+    total = "1 advisory" if len(advisories) == 1 else f"{len(advisories)} advisories"
+    affected = "1 package" if len(packages) == 1 else f"{len(packages)} packages"
+    details = (
+        f"**{total} across {affected} ({summary})**\n\n"
+        "Review these packages together. A verified scan closes this issue "
+        "when the active image is clean or this release has been replaced.\n\n"
+        f"Image `{observation['image']}` from `{observation['source_sha']}`\n\n"
+    )
+    ordered = sorted(advisories, key=lambda key: (priority[key], key))
+    for index, advisory in enumerate(ordered):
+        severity = SEVERITIES[priority[advisory]]
+        entry = f"- **{severity}** `{advisory}`\n" + "\n".join(sorted(advisories[advisory])) + "\n"
+        if len(details) + len(entry) > 60_000:
+            # Preserve an escalation signal even for oversized reports.
+            urgent = [
+                (priority[a], a) for a in ordered[index:] if SEVERITIES[priority[a]] in URGENT
+            ]
+            if urgent:
+                fingerprint = hashlib.sha256(json.dumps(urgent).encode()).hexdigest()
+                details += f"<!-- additional-urgent:{fingerprint} -->\n"
+            details += "\nThe scan artifact contains the full list of advisories."
+            break
+        details += entry
+    title = f"Courts scraper security for image {digest[:12]}"
+    return {f"image-{digest}": (title, details.rstrip())}
+
+
+def urgent_findings(body):
+    """Compare advisory identity, independent of packages, versions and scan dates."""
+    rows = re.findall(r"^- \*\*(\w+)\*\* `([^`\n]+)`$", body, re.M)
+    return {(severity, name) for severity, name in rows if severity in URGENT} | {
+        ("Additional", digest)
+        for digest in re.findall(r"^<!-- additional-urgent:([0-9a-f]{64}) -->$", body, re.M)
+    }
+
+
+def notify_maintainer(issue, maintainer, added):
+    """Mention an already assigned maintainer once, even if the body update is retried."""
+    path = f"issues/{issue['number']}/comments"
+    change = json.dumps([issue["body"], sorted(added)])
+    marker = f"<!-- scraper-escalation:{hashlib.sha256(change.encode()).hexdigest()} -->"
+    for page in github(f"{path}?per_page=100", pages=True):
+        for comment in page:
+            author = comment.get("user") or {}
+            if author.get("id") == BOT_ID and (comment.get("body") or "").startswith(marker):
+                return
+    names = sorted({name for severity, name in added if severity in URGENT})
+    excerpt = ", ".join(f"`{name}`" for name in names[:5] if len(name) <= 100)
+    example = f" New advisories include {excerpt}." if excerpt else ""
+    github(
+        path,
+        method="POST",
+        body={
+            "body": (
+                f"{marker}\n@{maintainer} The deployed courts scraper has new critical "
+                f"or unclassified findings.{example} [Review the scan]({run_url()})."
+            )
+        },
+    )
 
 
 def weekly_reports(results):
@@ -208,7 +258,9 @@ def reconcile(scope, reports, *, close_missing=False):
     active = []
     maintainer = os.environ["SECURITY_MAINTAINER"] if scope in {"deployed", "coverage"} else None
     keys = set(reports) | (set(managed) if close_missing else set())
-    for key in sorted(keys):
+    # Publish the current report before retiring obsolete releases or older
+    # per-package issues. A failed write must not erase the existing queue.
+    for key in sorted(keys, key=lambda k: (reports.get(k) is None, k)):
         report = reports.get(key)
         issues = managed[key]
         open_issues = [issue for issue in issues if issue["state"] == "open"]
@@ -217,17 +269,23 @@ def reconcile(scope, reports, *, close_missing=False):
             stable = f"<!-- philly-security:v1:{scope}:{key} -->\n{details}"
             body = f"{stable}\n\n[Run evidence]({run_url()})"
             payload = {"title": title, "body": body}
+            urgent = urgent_findings(details) if scope == "deployed" else set()
+            assign = bool(maintainer and (scope == "coverage" or urgent))
             if not issues:
-                if maintainer:
+                if assign:
                     payload["assignees"] = [maintainer]
                 canonical = github("issues", method="POST", body=payload)
             else:
                 canonical = min(open_issues or issues, key=lambda issue: issue["number"])
+                added = urgent - urgent_findings(canonical["body"])
                 if canonical["state"] == "closed":
                     payload["state"] = "open"
-                    if maintainer:
-                        existing = {user["login"] for user in canonical["assignees"]}
+                if assign and (added or canonical["state"] == "closed"):
+                    existing = {user["login"] for user in canonical.get("assignees", [])}
+                    if maintainer not in existing:
                         payload["assignees"] = sorted(existing | {maintainer})
+                    elif added:
+                        notify_maintainer(canonical, maintainer, added)
                 if (
                     canonical["state"] != "open"
                     or canonical["title"] != title
