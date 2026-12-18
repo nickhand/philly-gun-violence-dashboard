@@ -273,9 +273,9 @@ neither scanner's vulnerability threshold is relaxed. Revisit this temporary
 package when Canonical supplies a complete supported fix.
 <!-- BEGIN GENERATED: chrome-lock-product-version -->
 It full-upgrades that snapshot before installing Ubuntu's native Python
-(3.13 or newer) and a checksum-pinned Google Chrome 159.0.8154.58 package.
+(3.13 or newer) and a checksum-pinned Google Chrome 159.0.8154.112 package.
 <!-- END GENERATED: chrome-lock-product-version -->
-The Playwright client is pinned to 1.65.3, launches the system `chrome` channel
+The Playwright client is pinned to 1.66.1, launches the system `chrome` channel
 and never downloads a separate browser bundle. The courts worker explicitly
 sets `chromium_sandbox=False`: Fargate's default seccomp profile does not permit
 the namespace operations required by Chrome's nested sandbox. This exception is
@@ -684,7 +684,7 @@ AWS credentials are resolved through boto3's default credential chain. Use
 
 ### Local TLS toolchain
 
-Use uv 0.13.5 and the locked Playwright 1.65.3 release, which includes
-Node 26.14.0. Run `uv sync --locked` after updating the checkout. See the
+Use uv 0.13.5 and the locked Playwright 1.66.1 release, which includes
+Node 26.15.1. Run `uv sync --locked` after updating the checkout. See the
 [October security review](../../docs/security-hardening-2026-10-23.md) for
 certificate-store updates and container rollout requirements.

@@ -36,9 +36,9 @@ IMAGE_PUSHED_AT = "2026-08-19T14:00:00+00:00"
 IMAGE_ID = "sha256:" + "c" * 64
 MANIFEST_DIGEST = "sha256:" + "d" * 64
 # BEGIN GENERATED: chrome-lock-test-constants
-CHROME_PACKAGE_VERSION = "159.0.8154.58-1"
-CHROME_VERSION = "159.0.8154.58"
-CHROME_SHA256 = "sha256:092687bd554ab5982cee5f63fb2c3b447463591401fa182a7e31b4a130013c99"
+CHROME_PACKAGE_VERSION = "159.0.8154.112-1"
+CHROME_VERSION = "159.0.8154.112"
+CHROME_SHA256 = "sha256:7df67a50442c15712d49a3d39bb9425d9c634cd1cb3f507546de3177807e85c7"
 # END GENERATED: chrome-lock-test-constants
 CHROME_SANDBOX_SHA256 = "sha256:18391bf9d217ddbde9956347cbb1346d2808a73ade4baa3f88a610447cf946b4"
 NOW = datetime(2026, 8, 19, 14, 30, tzinfo=UTC)
@@ -1096,9 +1096,9 @@ def test_push_recipe_cannot_mask_scan_cli_failure_with_a_later_echo() -> None:
 
 def _required_packages() -> tuple[PackageRequirement, ...]:
     return parse_package_requirements(
-        "python:playwright=1.65.3,"
+        "python:playwright=1.66.1,"
         f"deb:google-chrome-stable={CHROME_PACKAGE_VERSION},"
-        "binary:node=26.14.0"
+        "binary:node=26.15.1"
     )
 
 
@@ -1117,9 +1117,9 @@ def _syft_payload() -> dict[str, object]:
         "artifacts": [
             {
                 "name": "playwright",
-                "version": "1.65.3",
+                "version": "1.66.1",
                 "type": "python",
-                "purl": "pkg:pypi/playwright@1.65.3",
+                "purl": "pkg:pypi/playwright@1.66.1",
                 "locations": [{"path": "/app/.venv/playwright/METADATA"}],
             },
             {
@@ -1140,10 +1140,10 @@ def _syft_payload() -> dict[str, object]:
             },
             {
                 "name": "node",
-                "version": "26.14.0",
+                "version": "26.15.1",
                 "type": "binary",
-                "purl": "pkg:generic/node@26.14.0",
-                "cpes": [{"cpe": "cpe:2.3:a:nodejs:node.js:26.14.0:*:*:*:*:*:*:*"}],
+                "purl": "pkg:generic/node@26.15.1",
+                "cpes": [{"cpe": "cpe:2.3:a:nodejs:node.js:26.15.1:*:*:*:*:*:*:*"}],
                 "locations": [
                     {"path": ("/app/.venv/lib/python3.14/site-packages/playwright/driver/node")}
                 ],
@@ -1237,14 +1237,14 @@ def _clone(payload: dict[str, object]) -> dict[str, object]:
 
 def test_package_contract_requires_actual_system_chrome_and_playwright_node() -> None:
     assert {requirement.canonical for requirement in _required_packages()} == {
-        "python:playwright=1.65.3",
+        "python:playwright=1.66.1",
         f"deb:google-chrome-stable={CHROME_PACKAGE_VERSION}",
-        "binary:node=26.14.0",
+        "binary:node=26.15.1",
     }
 
     with pytest.raises(ValueError, match="google-chrome-stable"):
         parse_package_requirements(
-            f"python:playwright=1.65.3,binary:chrome={CHROME_VERSION},binary:node=26.14.0"
+            f"python:playwright=1.66.1,binary:chrome={CHROME_VERSION},binary:node=26.15.1"
         )
 
 

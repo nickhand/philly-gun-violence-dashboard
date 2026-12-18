@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "snapshot": "20261214T000000Z",
+  "snapshot": "20261218T000000Z",
   "packages": {
     "apt": {
       "version": "3.2.2ubuntu0.1",
@@ -82,15 +82,25 @@
       "filename": "pool/main/libx/libx11/libx11-6_1.8.13-1ubuntu0.1_amd64.deb",
       "sha256": "495363a728a03c9a9eee73439ec15a6ea78d6ec544a696c2e97dc5f3559547ae"
     },
+    "login.defs": {
+      "version": "1:4.17.4-2ubuntu3.2",
+      "filename": "pool/main/s/shadow/login.defs_4.17.4-2ubuntu3.2_all.deb",
+      "sha256": "c30acd71f93b9d48b32cbbfc19838639e06fc375ecddc63a9cac92010576d031"
+    },
     "openssl": {
       "version": "3.5.5-1ubuntu3.8",
       "filename": "pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
       "sha256": "293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd"
     },
+    "passwd": {
+      "version": "1:4.17.4-2ubuntu3.2",
+      "filename": "pool/main/s/shadow/passwd_4.17.4-2ubuntu3.2_amd64.deb",
+      "sha256": "ad891409b350fd1948436d4fb8d81fc01c639e49105bce1cc4a6a5dd39e0f392"
+    },
     "perl-base": {
-      "version": "5.40.1-7ubuntu0.5",
-      "filename": "pool/main/p/perl/perl-base_5.40.1-7ubuntu0.5_amd64.deb",
-      "sha256": "d369c73b0e959da9c666ed4da00e4f379cc66ce89e63723439ef5b0dfbe06aa8"
+      "version": "5.40.1-7ubuntu0.6",
+      "filename": "pool/main/p/perl/perl-base_5.40.1-7ubuntu0.6_amd64.deb",
+      "sha256": "7ea491ff6fd8282a98d0ecfda0b08e7fec57535bcd583b516b48015feb93d9ee"
     },
     "xz-utils": {
       "version": "5.8.3-1ubuntu0.1",
@@ -105,11 +115,11 @@
   },
   "bootstrap": {
     "openssl": {
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261218T000000Z/pool/main/o/openssl/openssl_3.5.5-1ubuntu3.8_amd64.deb",
       "sha256": "293344e1ab73c11a3851992e0e9fe96526c934fd877417ad6eb7dd90a4490edd"
     },
     "ca-certificates": {
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261218T000000Z/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.26.04.1_all.deb",
       "sha256": "58af3bdb701e0f75da14635ac1442629c4f8ec4183e63995a005f9b365186a6a"
     }
   }

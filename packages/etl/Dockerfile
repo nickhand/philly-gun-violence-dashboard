@@ -4,7 +4,7 @@
 FROM docker.io/library/ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c AS ubuntu-base
 
 # Use one reviewed snapshot for both the build tools and the runtime packages.
-ARG UBUNTU_SNAPSHOT=20261214T000000Z
+ARG UBUNTU_SNAPSHOT=20261218T000000Z
 
 # The minimal Ubuntu base intentionally omits CA roots, but apt snapshots use
 # HTTPS. Bootstrap the two artifacts whose hashes were verified in
@@ -40,7 +40,7 @@ RUN sed -i \
 # Only the dated snapshot can supply indexes. For the .debs named and hashed
 # in those indexes, try the main archive first, then the snapshot for versions
 # the archive no longer carries. APT mirror metadata follows a literal tab.
-RUN test "$UBUNTU_SNAPSHOT" = "20261214T000000Z" \
+RUN test "$UBUNTU_SNAPSHOT" = "20261218T000000Z" \
     && printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\nhttps://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n' \
         "$UBUNTU_SNAPSHOT" > "/etc/apt/ubuntu-${UBUNTU_SNAPSHOT}.mirrors" \
     && printf '%s\n' \
@@ -103,13 +103,12 @@ COPY --from=bubblewrap-build /bubblewrap.deb /tmp/bubblewrap.deb
 # Installing the local deb through apt lets Ubuntu resolve its runtime libraries
 # from the same signed snapshot as the rest of the image.
 # BEGIN GENERATED: chrome-lock-package
-ADD --checksum=sha256:5ab9d93f3a84a2b1d9b5f40ef0561a5f67a242c073988054654f97ba2fa98e9a \
-    https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.58-1_amd64.deb \
+ADD --checksum=sha256:41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84 \
+    https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_amd64.deb \
     /tmp/google-chrome-stable.deb
 # END GENERATED: chrome-lock-package
 
-# The November 15 snapshot also fixes Perl, libheif, glibc, and the CA keystore
-# integration. Assert the installed packages alongside the existing security pins.
+# Check the security-sensitive runtime packages against the signed snapshot.
 #
 # Fargate's default seccomp profile cannot start Chrome's nested namespace
 # sandbox. The courts worker therefore disables that sandbox, so the runtime
@@ -134,7 +133,7 @@ RUN rm -rf /var/lib/apt/lists/* \
         tzdata \
         /tmp/google-chrome-stable.deb /tmp/bubblewrap.deb \
     && test "$(dpkg-query --show --showformat='${Version}' google-chrome-stable)" \
-        = "159.0.8154.58-1" \
+        = "159.0.8154.112-1" \
     && test "$(dpkg-query --show --showformat='${Version}' apt)" \
         = "3.2.2ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' libapt-pkg7.0)" \
@@ -153,8 +152,12 @@ RUN rm -rf /var/lib/apt/lists/* \
         = "3.13.1-2ubuntu0.1" \
     && test "$(dpkg-query --show --showformat='${Version}' ca-certificates)" \
         = "20261130ubuntu0.26.04.1" \
+    && test "$(dpkg-query --show --showformat='${Version}' login.defs)" \
+        = "1:4.17.4-2ubuntu3.2" \
+    && test "$(dpkg-query --show --showformat='${Version}' passwd)" \
+        = "1:4.17.4-2ubuntu3.2" \
     && test "$(dpkg-query --show --showformat='${Version}' perl-base)" \
-        = "5.40.1-7ubuntu0.5" \
+        = "5.40.1-7ubuntu0.6" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif1)" \
         = "1.21.2-3ubuntu0.8" \
     && test "$(dpkg-query --show --showformat='${Version}' libheif-plugin-aomdec)" \
@@ -177,7 +180,7 @@ RUN rm -rf /var/lib/apt/lists/* \
         = "0.12.0-0philly1" \
     && test "$(bwrap --version)" = "bubblewrap 0.12.0" \
     && test -z "$(dpkg --audit)" \
-    && test "$(google-chrome --product-version)" = "159.0.8154.58" \
+    && test "$(google-chrome --product-version)" = "159.0.8154.112" \
     && python3 -c 'import sys; assert sys.version_info >= (3, 13), sys.version' \
     && rm -f \
         /tmp/google-chrome-stable.deb /tmp/bubblewrap.deb \
@@ -245,13 +248,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && uv sync --project /app/dashboard-utils --locked \
     && uv sync --project /app/etl --locked \
     && /app/.venv/bin/python -c \
-        "import importlib.metadata as m, sys; assert sys.version_info >= (3, 13), sys.version; assert m.version('playwright') == '1.65.3'" \
-    && test "$(google-chrome --product-version)" = "159.0.8154.58" \
+        "import importlib.metadata as m, sys; assert sys.version_info >= (3, 13), sys.version; assert m.version('playwright') == '1.66.1'" \
+    && test "$(google-chrome --product-version)" = "159.0.8154.112" \
     && test ! -e /ms-playwright \
     && test ! -e /root/.cache/ms-playwright
 
 # Assert the actual Node runtime used by Playwright has the eMudhra fix.
-RUN /app/.venv/bin/python -c "from pathlib import Path; import playwright, subprocess; driver = Path(playwright.__file__).parent / 'driver' / 'node'; assert subprocess.check_output([driver, '--version'], text=True).strip() == 'v26.14.0'"
+RUN /app/.venv/bin/python -c "from pathlib import Path; import playwright, subprocess; driver = Path(playwright.__file__).parent / 'driver' / 'node'; assert subprocess.check_output([driver, '--version'], text=True).strip() == 'v26.15.1'"
 
 # Place executables in the environment at the front of the path.
 ENV PATH="/app/.venv/bin:$PATH"
