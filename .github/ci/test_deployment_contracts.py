@@ -317,10 +317,15 @@ class DeploymentContracts(unittest.TestCase):
         self.assertIn('"${reused}" == true', validation)
         for workflow in ("api", "frontend", "security"):
             self.assertIn(f"prepare_validation_run {workflow}-quality.yml", validation)
-        self.assertIn("prepare_validation_run dependabot-auto-merge.yml", validation)
-        self.assertIn("pull_request_number=", validation)
-        self.assertEqual(validation.count("gh run watch"), 6)
-        self.assertEqual(validation.count("--exit-status"), 6)
+        self.assertNotIn("prepare_validation_run dependabot-auto-merge.yml", validation)
+        self.assertEqual(validation.count("gh run watch"), 5)
+        self.assertEqual(validation.count("--exit-status"), 5)
+        self.assertIn("statuses: read", source)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", validation)
+        self.assertIn("PR_NUMBER: ${{ steps.pull_request.outputs.number }}", validation)
+        self.assertIn("EXPECTED_HEAD_SHA: ${{ steps.push.outputs.head_sha }}", validation)
+        self.assertIn("EXPECTED_BASE_SHA: ${{ steps.update.outputs.base_sha }}", validation)
+        self.assertIn("run: python3 .github/ci/check_chrome_policy.py", validation)
 
         merge = source.split("- name: Merge a validated Chrome upgrade", maxsplit=1)[1].split(
             "- name: Report a republished Chrome package", maxsplit=1

@@ -11,6 +11,7 @@ permissions:
   actions: write
   contents: write
   pull-requests: write
+  statuses: read
 
 jobs:
   update:
@@ -245,7 +246,7 @@ jobs:
             local prior_id
             local status
             local conclusion
-            if [[ "${HAS_CHROME_UPDATE_TOKEN}" == true && "${workflow}" != dependabot-auto-merge.yml ]]; then
+            if [[ "${HAS_CHROME_UPDATE_TOKEN}" == true ]]; then
               # PAT-created PRs run the required checks themselves. Reuse
               # those runs instead of building/scanning the image again.
               local run_id
@@ -288,13 +289,9 @@ jobs:
                 return 0
               fi
             fi
-            local -a dispatch_args=()
-            if [[ "${workflow}" == dependabot-auto-merge.yml ]]; then
-              dispatch_args+=(--field "pull_request_number=${{ steps.pull_request.outputs.number }}")
-            fi
             gh workflow run "${workflow}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --ref "${UPDATE_BRANCH}" "${dispatch_args[@]}" >/dev/null
+              --ref "${UPDATE_BRANCH}" >/dev/null
             find_new_validation_run "${workflow}" "${prior_id}"
           }
 
@@ -303,7 +300,6 @@ jobs:
           api_run_id="$(prepare_validation_run api-quality.yml)"
           frontend_run_id="$(prepare_validation_run frontend-quality.yml)"
           security_run_id="$(prepare_validation_run security-quality.yml)"
-          policy_run_id="$(prepare_validation_run dependabot-auto-merge.yml)"
           printf 'ETL validation run: %s\n' "${etl_run_id}" >> "${GITHUB_STEP_SUMMARY}"
           printf 'Configuration validation run: %s\n' "${config_run_id}" >> "${GITHUB_STEP_SUMMARY}"
           gh run watch "${etl_run_id}" --repo "${GITHUB_REPOSITORY}" --exit-status
@@ -311,7 +307,14 @@ jobs:
           gh run watch "${api_run_id}" --repo "${GITHUB_REPOSITORY}" --exit-status
           gh run watch "${frontend_run_id}" --repo "${GITHUB_REPOSITORY}" --exit-status
           gh run watch "${security_run_id}" --repo "${GITHUB_REPOSITORY}" --exit-status
-          gh run watch "${policy_run_id}" --repo "${GITHUB_REPOSITORY}" --exit-status
+      - name: Verify the trusted merge policy for the tested commit
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pull_request.outputs.number }}
+          EXPECTED_HEAD_SHA: ${{ steps.push.outputs.head_sha }}
+          EXPECTED_BASE_SHA: ${{ steps.update.outputs.base_sha }}
+        run: python3 .github/ci/check_chrome_policy.py
       - name: Merge a validated Chrome upgrade
         if: >-
           steps.update.outputs.changed == 'true' &&
