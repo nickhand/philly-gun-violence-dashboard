@@ -80,13 +80,23 @@ ECR Basic scans on each push. Daily coverage comes from fresh Grype data
 even as the stored ECR result ages. A new release still needs a fresh ECR pass.
 The monitor rechecks the release pointer before publishing a result.
 
-* **Production findings** open one GitHub issue per affected package. The issue
-  lists the blocker severities, advisories, available fixed versions and
-  deployed digest. New production and coverage issues are assigned to the
-  repository owner, or to the GitHub login set in `SECURITY_MAINTAINER`. Repeat findings reuse the issue. A verified observation of
-  the active image closes issues for resolved packages.
+* **Production findings** go in one [scraper issue per affected image](https://github.com/nickhand/philly-gun-violence-dashboard/issues?q=is%3Aissue+is%3Aopen+%22Courts+scraper+security%22+in%3Atitle).
+  The issue groups packages by advisory and lists the installed versions, fixes,
+  scan sources, image digest and evidence. For example, one Ubuntu advisory can
+  affect both `login.defs` and `passwd`. Ship those fixes together. A clean scan
+  closes the issue. When the image changes, the next verified scan records any
+  findings on the new image before retiring the previous issue.
+* **Immediate attention** goes to critical and unclassified findings. The first
+  such finding assigns the issue to `SECURITY_MAINTAINER` or the repository
+  owner. If that maintainer is already assigned, the bot mentions them once for
+  all newly urgent advisories in the scan. Unchanged findings generate no writes.
+  A change in the available fix updates the issue without another mention.
+* **Weekly review** covers high-only reports. These are visible as soon as
+  detected and stay unassigned by default. High, critical and unclassified
+  findings still block a new image from shipping. GitHub notification
+  preferences determine delivery of assignments, mentions and watched issues.
 * **Missing coverage** preserves open findings. An independent GitHub check
-  runs every six hours and maintains one overdue issue when 48 hours pass
+  runs every six hours and assigns one overdue issue when 48 hours pass
   without verified evidence. The next freshness check closes it after recovery.
 * **Weekly maintenance** runs on Wednesday at 07:17 UTC. It audits all five
   dependency groups and performs a clean scraper build, browser smoke test
@@ -150,7 +160,12 @@ bypass nor approves PRs on the maintainer's behalf.
 ## Chrome updates and production
 
 The [Chrome updater](../.github/workflows/chrome-update.yml) retains its signed
-release checks and exact head/base guards. Strictly newer Chrome-only updates,
+release checks and exact head/base guards. It waits for five candidate workflows
+and verifies the sixth required check, `Dependency merge policy`, on the tested
+PR commit. That status must come from the successful trusted policy workflow on
+the matching `main` commit. If no status exists, the updater requests that
+workflow once on `main` with the PR number. A skipped, failed or missing result
+cannot authorize a merge. Strictly newer Chrome-only updates,
 including milestones, can merge after their checks pass. Same-version
 republishes need maintainer review. Before promotion, the candidate worker
 must complete a live synthetic court lookup and its monitor must pass the
