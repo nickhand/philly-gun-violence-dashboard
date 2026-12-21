@@ -4,7 +4,7 @@
 FROM docker.io/library/ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c AS ubuntu-base
 
 # Use one reviewed snapshot for both the build tools and the runtime packages.
-ARG UBUNTU_SNAPSHOT=20261218T180000Z
+ARG UBUNTU_SNAPSHOT=20261220T000000Z
 
 # The minimal Ubuntu base intentionally omits CA roots, but apt snapshots use
 # HTTPS. Bootstrap the two artifacts whose hashes were verified in
@@ -40,7 +40,7 @@ RUN sed -i \
 # Only the dated snapshot can supply indexes. For the .debs named and hashed
 # in those indexes, try the main archive first, then the snapshot for versions
 # the archive no longer carries. APT mirror metadata follows a literal tab.
-RUN test "$UBUNTU_SNAPSHOT" = "20261218T180000Z" \
+RUN test "$UBUNTU_SNAPSHOT" = "20261220T000000Z" \
     && printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\nhttps://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n' \
         "$UBUNTU_SNAPSHOT" > "/etc/apt/ubuntu-${UBUNTU_SNAPSHOT}.mirrors" \
     && printf '%s\n' \
